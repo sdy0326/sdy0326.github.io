@@ -3924,16 +3924,7 @@ html.view-index .strip-progress,
     --header-h: 52px;
   }
 
-  /* 모바일: MENU가 첫 화면으로 가므로 ABOUT · CONTACT를 헤더에 직접 노출 */
-  .header-right {
-    gap: 14px;
-  }
-
   .header-nav {
-    gap: 14px;
-  }
-
-  .header-nav .nav-link[href="#work"] {
     display: none;
   }
 
