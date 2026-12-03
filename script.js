@@ -2984,6 +2984,17 @@ const WORKS = [
       targetPos += frac * cycle - curMod;
     }
 
+    // [ MENU ] 복귀: 스트립을 [01]이 처음 보이는 위치로 부드럽게 되감기 (가장 가까운 루프 기준)
+    window.__sdyStripHome = () => {
+      const stride = getStride();
+      const cycle = stride * itemCount;
+      if (!cycle) return;
+      const base = isVert ? 0 : stride;
+      vel = 0;
+      dragVel = 0;
+      targetPos = base + Math.round((targetPos - base) / cycle) * cycle;
+    };
+
     function getSlotScreenRect(slot, workNo) {
       if (slot === null || slot === undefined || W <= 0 || H <= 0) return null;
       const stride = getStride();
@@ -4363,12 +4374,17 @@ const WORKS = [
 
     closeMenuOverlayRef = closeMenu;
 
+    // [ MENU ] = 첫 화면(작품 스트립)으로 돌아가기: 열린 패널·작품 상세를 닫고 STRIP 보기로 전환
     menuToggle.addEventListener("click", () => {
-      if (isMenuOpen) {
-        closeMenu({ restoreFocus: true });
-      } else {
-        openMenu();
+      if (isMenuOpen) closeMenu({ restoreFocus: false });
+      if (window.location.hash) {
+        window.location.hash = "";
       }
+      if (currentViewMode === "index") {
+        const stripToggle = document.getElementById("view-toggle-strip");
+        if (stripToggle) stripToggle.click();
+      }
+      if (typeof window.__sdyStripHome === "function") window.__sdyStripHome();
     });
 
     if (headerLogo) {
