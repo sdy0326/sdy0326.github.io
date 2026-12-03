@@ -1,4 +1,4 @@
-// STEP 2 작품 데이터 (11개 작품 · 배열 순서 = 화면 노출 순서, 01이 대표작)
+// STEP 2 작품 데이터 (10개 작품 · 배열 순서 = 화면 노출 순서, 01이 대표작)
 // images 각 항목은 문자열("URL") 또는 { src, caption, note, section, afterSection } 형식을 지원합니다.
 // process 각 항목은 { before: "02-p1.jpg", after: "02-03.jpg", label: "와이어프레임 → 최종 UI" } 형식을 지원합니다.
 const WORKS = [
@@ -669,86 +669,6 @@ const WORKS = [
   },
   {
     no: "08",
-    title: "AI 영상 공모전",
-    titleEn: "AI FILM",
-    subtitle: "브랜드의 메시지를 이야기와 장면으로",
-    year: "2026",
-    category: "AI Video Design",
-    role: "Personal 100% · Directing · AI Video · Edit",
-    tools: "Premiere Pro · After Effects · Photoshop · ChatGPT · Firefly · Kling 3.0",
-    duration: "",
-    cursor: "void",
-    cardBg: "#253894",
-    cardBgEdge: "#121C54",
-    tint: [0.26, 0.38, 0.92],
-    desc: "신한 디자인 공모전과 KT Y덤 / 29초 영화제를 주제로 제작한 두 편의 AI 영상입니다. 각 주제의 메시지에 맞춰 이야기와 시각적 비유를 정하고, 기획·연출부터 AI 이미지 제작, 영상 편집, 색보정까지 직접 진행했습니다.",
-    storySections: [
-      {
-        kicker: "PRODUCTION METHOD",
-        title: "제작 방식 · AI 장면을 하나의 영상으로",
-        paragraphs: [
-          "전달할 메시지와 장면의 역할을 먼저 정하고, AI 이미지 제작 이후 편집과 색보정으로 이야기의 흐름을 완성했습니다. 신한 영상에서는 현실과 가능성의 대비를, KT Y덤 영상에서는 위기와 해결의 전환을 중심으로 연출했습니다.",
-        ],
-      },
-    ],
-    images: [
-      {
-        src: "images/05-01.png",
-        caption: "AI 영상 공모전 대표 스틸컷",
-      },
-      {
-        src: "images/05-02.png",
-        caption: "신한 디자인 공모전 — 스틸컷 01",
-        section: {
-          kicker: "PART 01 · 신한 디자인 공모전 · AI 브랜드 영상",
-          title: "가능성이 현실이 되는 과정",
-          paragraphs: [
-            "영상 속 디자인 전공생 김신한이 AI와 함께 아이디어를 발전시키고 공모전에서 수상하는 성장 서사로 ‘당신의 가능성을 현실로’라는 메시지를 표현했습니다. 일상적인 학교 장면과 미래적인 이미지를 교차시키며 아이디어가 확장되는 과정을 보여줍니다.",
-          ],
-        },
-      },
-      {
-        src: "images/05-03.png",
-        caption: "신한 디자인 공모전 — 스틸컷 02",
-      },
-      {
-        src: "images/05-04.png",
-        caption: "신한 디자인 공모전 — 스틸컷 03",
-      },
-      {
-        src: "images/05-05.png",
-        caption: "신한 디자인 공모전 — 스틸컷 04",
-      },
-      {
-        src: "images/05-06.png",
-        caption: "KT Y덤 29초 영화제 — 스틸컷 01",
-        section: {
-          kicker: "PART 02 · KT Y덤 · 29초 영화제 AI 숏폼",
-          title: "데이터 소진을 재난으로",
-          paragraphs: [
-            "빠르게 사라지는 데이터를 사람들이 블랙홀로 빨려 들어가는 장면에 빗대었습니다. 위기가 발생하고 이를 해결하는 영웅이 등장하는 흐름으로 KT Y덤의 혜택을 이야기 안에 담았습니다. 짧은 시간 안에 상황을 전달하기 위해 재난 영화의 익숙한 시각적 문법을 활용했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/05-07.png",
-        caption: "KT Y덤 29초 영화제 — 스틸컷 02",
-      },
-      {
-        src: "images/05-08.png",
-        caption: "KT Y덤 29초 영화제 — 스틸컷 03",
-      },
-      {
-        src: "images/05-09.png",
-        caption: "KT Y덤 29초 영화제 — 스틸컷 04",
-      },
-    ],
-    process: [],
-    video: "",
-    preview: "",
-  },
-  {
-    no: "09",
     title: "달콤 바나나",
     titleEn: "DALKOM BANANA",
     subtitle: "평범한 하루를 달콤하게",
@@ -848,7 +768,7 @@ const WORKS = [
     preview: "",
   },
   {
-    no: "10",
+    no: "09",
     title: "헌혈 포스터",
     titleEn: "BLOOD DONATION",
     subtitle: "삶을 잇는 세 가지 장면",
@@ -909,7 +829,7 @@ const WORKS = [
     preview: "",
   },
   {
-    no: "11",
+    no: "10",
     title: "세경고 지도",
     titleEn: "SEOKYUNG MAP",
     subtitle: "학교의 공간 정보를 읽기 쉬운 순서로",
