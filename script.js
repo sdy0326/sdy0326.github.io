@@ -168,14 +168,14 @@ const WORKS = [
     subtitle: "0이어도, 삼성증권",
     year: "2026",
     category: "AI Video · Advertising",
-    role: "매경 AI 공모전 출품작 · Directing · AI Video · Edit",
-    tools: "생성형 AI 이미지·영상 · Premiere Pro · After Effects",
+    role: "Personal 100% · Planning · Copy · Storyboard · AI Video · Edit · Motion · Sound",
+    tools: "Claude · Gemini · Higgsfield (Seedance) · ElevenLabs · After Effects",
     duration: "30s · 16:9",
     cursor: "zero",
     cardBg: "#2D5BFF",
     cardBgEdge: "#1533A8",
     tint: [0.2, 0.38, 1.0],
-    desc: "매경 AI 공모전에 출품한 삼성증권 다이렉트 IRP 30초 광고입니다. 잔고도 경력도 0인 숫자 ‘0’ 캐릭터가 삼성증권 면접장에 들어서고, 마지막 질문인 수수료마저 ‘0입니다’라고 답하는 순간 ‘영입!’되는 이야기입니다. 약점처럼 보이던 0을 서비스의 가장 큰 장점으로 뒤집었습니다.",
+    desc: "매경 AI 공모전에 출품한 삼성증권 다이렉트 IRP 30초 광고로, 기획·카피·스토리보드부터 AI 영상 생성, 편집, 모션그래픽, 사운드 믹스까지 혼자 만들었습니다. 잔고도 경력도 0인 숫자 ‘0’ 캐릭터가 삼성증권 면접장에 들어서고, 마지막 질문인 수수료마저 ‘0입니다’라고 답하는 순간 ‘영입!’되는 이야기입니다. 약점처럼 보이던 0을 서비스의 가장 큰 장점으로 뒤집었습니다.",
     storySections: [
       {
         kicker: "CONCEPT",
@@ -232,9 +232,37 @@ const WORKS = [
           title: "브랜드 블루와 광고로서의 신뢰",
           paragraphs: [
             "의자, 정장, 꽃가루, 펠트 질감의 0 캐릭터까지 화면 대부분을 삼성증권의 블루로 통일했습니다. 차가운 블루에서 시작해 따뜻한 햇살의 블루로 넘어가는 색의 변화로 감정의 전환을 표현했습니다.",
-            "실제로 방송될 광고처럼 ‘가상인물’과 ‘생성형 AI 제작’ 고지, 수수료 면제 조건 각주를 화면에 넣어 마무리했습니다.",
+            "자막, 로고, 엔드 타이틀에는 삼성금융체를 적용해 브랜드 광고의 톤을 맞췄습니다. 실제로 방송될 광고처럼 ‘가상인물’과 ‘생성형 AI 제작’ 고지, 수수료 면제 조건 각주도 화면에 넣어 마무리했습니다.",
           ],
         },
+      },
+    ],
+    closingNotes: [
+      {
+        kicker: "PRODUCTION PIPELINE",
+        title: "제작 과정 · 브리프에서 30초 광고까지",
+        paragraphs: [
+          "기획부터 마감까지 전 과정을 혼자 진행했습니다. 단계마다 역할에 맞는 AI 툴을 나눠 쓰고, 마지막 완성도는 직접 편집과 모션으로 끌어올렸습니다.",
+        ],
+      },
+      {
+        columns: [
+          {
+            kicker: "01 · PLANNING",
+            title: "브리프 분석 · 콘셉트 · 카피",
+            body: "Claude와 Gemini로 브리프를 분석해 다이렉트 IRP의 핵심 혜택을 정리하고, ‘0’ 캐릭터와 ‘영입’ 반전 콘셉트, 카피와 스토리보드를 기획했습니다. 컷마다 들어갈 영상 생성 프롬프트도 이 단계에서 설계했습니다.",
+          },
+          {
+            kicker: "02 · GENERATION",
+            title: "AI 영상 생성 · 업스케일링",
+            body: "설계한 프롬프트로 Higgsfield(Seedance)에서 컷별 영상을 생성했습니다. 최종 9컷은 업스케일링으로 화질을 끌어올려 1080p 광고 품질에 맞췄습니다.",
+          },
+          {
+            kicker: "03 · POST",
+            title: "내레이션 · 모션 · 사운드",
+            body: "ElevenLabs로 한국어 내레이션 보이스를 만들고, After Effects로 자막 모션과 로고·엔드 타이틀을 제작했습니다. 컷 편집과 사운드 믹스로 30초 안에 긴장–반전–설명의 리듬을 완성했습니다.",
+          },
+        ],
       },
     ],
     process: [],
