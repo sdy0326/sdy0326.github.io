@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>신동엽 — Portfolio</title>
+    <meta
+      name="description"
+      content="깊게 생각하고, 끝까지 만듭니다. 브랜딩 · UI/UX · 영상 디자이너 신동엽 포트폴리오."
+    />
+    <link rel="icon" type="image/png" href="images/favicon.png" />
+    <meta property="og:title" content="신동엽 — Portfolio" />
+    <meta
+      property="og:description"
+      content="깊게 생각하고, 끝까지 만듭니다. 브랜딩 · UI/UX · 영상 디자이너 신동엽 포트폴리오."
+    />
+    <meta property="og:image" content="images/og.jpg" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Google Fonts: Inter, Martian Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Martian+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- jsDelivr CDN: Pretendard -->
+    <link
+      rel="stylesheet"
+      as="style"
+      crossorigin
+      href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
+    />
+
+    <script>
+      document.documentElement.classList.add("js");
+      (function () {
+        var skip = false;
+        try {
+          skip = sessionStorage.getItem("sdy_intro_seen") === "1";
+        } catch (e) {}
+        if (
+          !skip &&
+          window.matchMedia &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ) {
+          skip = true;
+        }
+        document.documentElement.classList.add(
+          skip ? "intro-skip" : "intro-loading"
+        );
+        try {
+          if (localStorage.getItem("sdy_view_mode") === "index") {
+            document.documentElement.classList.add("view-index");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./script.js" defer></script>
+  </head>
+  <body>
+    <!-- First-Visit Intro Loader -->
+    <div
+      id="intro-loader"
+      class="intro-loader"
+      role="status"
+      aria-live="polite"
+      aria-label="Loading portfolio"
+    >
+      <div class="intro-loader-inner">
+        <div class="intro-loader-name-mask">
+          <span id="intro-loader-name" class="intro-loader-name">
+            SHIN DONGYEOP
+          </span>
+        </div>
+        <span id="intro-loader-count" class="intro-loader-count">000</span>
+      </div>
+    </div>
+
+    <!-- Fixed Floating Header -->
+    <header id="header" class="site-header">
+      <div class="header-inner">
+        <a href="#top" class="header-logo link-underline">SHIN DONGYEOP</a>
+
+        <div class="header-mid" aria-label="SNS">
+          <!-- TODO: Instagram 링크 입력 -->
+          <a href="#" class="header-social link-underline">Instagram</a>
+          <span class="header-sep" aria-hidden="true">/</span>
+          <!-- TODO: Behance 링크 입력 -->
+          <a href="#" class="header-social link-underline">Behance</a>
+          <span class="header-sep" aria-hidden="true">/</span>
+          <a href="mailto:sdy080326@gmail.com" class="header-social link-underline">Email</a>
+        </div>
+
+        <div class="header-right">
+          <nav class="header-nav" aria-label="주요 메뉴">
+            <a href="#work" class="nav-link link-underline">
+              WORK (<span id="work-count">00</span>)
+            </a>
+            <a href="#about" class="nav-link link-underline">ABOUT</a>
+            <a href="#contact" class="nav-link link-underline">CONTACT</a>
+          </nav>
+
+          <button
+            type="button"
+            id="menu-toggle"
+            class="menu-toggle label"
+            aria-expanded="false"
+            aria-controls="menu-overlay"
+          >
+            [ MENU ]
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Full-Screen Menu Overlay -->
+    <div
+      id="menu-overlay"
+      class="menu-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="전체 메뉴"
+      aria-hidden="true"
+      inert
+    >
+      <div class="menu-overlay-inner">
+        <div class="menu-works-wrap">
+          <p class="menu-section-label label">INDEX</p>
+          <ul id="menu-works-list" class="menu-works-list"></ul>
+        </div>
+
+        <div class="menu-footer">
+          <hr class="rule" />
+          <div class="menu-footer-row">
+            <nav class="menu-sub-links" aria-label="섹션 바로가기">
+              <a href="#work" class="menu-meta-link link-underline">WORK</a>
+              <span class="menu-sep" aria-hidden="true">/</span>
+              <a href="#about" class="menu-meta-link link-underline">ABOUT</a>
+              <span class="menu-sep" aria-hidden="true">/</span>
+              <a href="#contact" class="menu-meta-link link-underline">CONTACT</a>
+            </nav>
+
+            <div class="menu-sns-links" aria-label="SNS">
+              <!-- TODO: Instagram 링크 입력 -->
+              <a href="#" class="menu-meta-link link-underline">Instagram</a>
+              <span class="menu-sep" aria-hidden="true">/</span>
+              <!-- TODO: Behance 링크 입력 -->
+              <a href="#" class="menu-meta-link link-underline">Behance</a>
+              <span class="menu-sep" aria-hidden="true">/</span>
+              <a href="mailto:sdy080326@gmail.com" class="menu-meta-link link-underline">Email</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main 100vh Gobo-Style Interactive Strip Stage -->
+    <main id="top" class="stage-main">
+      <section id="hero" class="strip-stage" aria-label="Selected Work Showcase">
+        <!-- WebGL Infinite Curved Work Strip Canvas -->
+        <canvas
+          id="strip-canvas"
+          class="strip-canvas"
+          tabindex="0"
+          aria-label="Selected work. Drag, scroll or use the arrow keys."
+        ></canvas>
+
+        <!-- Fallback DOM Strip (only shown if WebGL is unavailable) -->
+        <div id="strip-fallback" class="strip-fallback" hidden></div>
+
+        <!-- Strip Top-Left Label + [ STRIP ] / [ INDEX ] Toggle -->
+        <div id="strip-kicker" class="strip-kicker">
+          <span class="strip-kicker-text label">
+            SELECTED WORK (<span id="strip-count">00</span>)
+          </span>
+          <div class="view-toggle" role="tablist" aria-label="보기 방식 전환">
+            <button
+              type="button"
+              id="view-toggle-strip"
+              class="view-toggle-btn label is-active"
+              role="tab"
+              aria-selected="true"
+              data-view="strip"
+            >
+              [ STRIP ]
+            </button>
+            <span class="view-toggle-sep label" aria-hidden="true">/</span>
+            <button
+              type="button"
+              id="view-toggle-index"
+              class="view-toggle-btn label"
+              role="tab"
+              aria-selected="false"
+              data-view="index"
+            >
+              [ INDEX ]
+            </button>
+          </div>
+        </div>
+
+        <!-- Main-Stage INDEX View (Single-Line List + Cursor-Following Preview) -->
+        <div
+          id="stage-index"
+          class="stage-index"
+          aria-label="작품 인덱스 목록"
+          hidden
+        >
+          <div class="stage-index-inner">
+            <ul id="stage-index-list" class="stage-index-list"></ul>
+          </div>
+        </div>
+
+        <div
+          id="stage-index-preview"
+          class="stage-index-preview"
+          aria-hidden="true"
+        >
+          <div class="stage-index-preview-frame">
+            <img
+              id="stage-index-preview-img"
+              class="stage-index-preview-img"
+              src=""
+              alt=""
+              referrerpolicy="no-referrer"
+            />
+          </div>
+        </div>
+
+        <!-- Live Decoded Active Project Title (Bottom-Right Desktop / Left Rail Mobile) -->
+        <button
+          type="button"
+          id="strip-active-title"
+          class="strip-active-title"
+          aria-live="polite"
+          disabled
+        ></button>
+
+        <!-- Mobile Vertical Scrubber (Right Edge) -->
+        <div id="strip-vscrub" class="strip-vscrub" aria-hidden="true">
+          <i id="strip-vscrub-thumb" class="strip-vscrub-thumb"></i>
+          <span id="strip-vscrub-hit" class="strip-vscrub-hit"></span>
+        </div>
+
+        <!-- Per-Work Themed Cursor + Floating [NO] VIEW ↗ Tag -->
+        <div id="strip-cursor" class="strip-cursor" aria-hidden="true" data-show="0">
+          <span id="strip-cursor-theme" class="strip-cursor-theme"></span>
+          <span class="strip-cursor-tag">
+            <span class="strip-cursor-corner is-tl"></span>
+            <span class="strip-cursor-corner is-tr"></span>
+            <span class="strip-cursor-corner is-bl"></span>
+            <span class="strip-cursor-corner is-br"></span>
+            <span id="strip-cursor-dot" class="strip-cursor-dot"></span>
+            <span id="strip-cursor-no" class="strip-cursor-no">01</span>
+            <span class="strip-cursor-label">VIEW ↗</span>
+          </span>
+        </div>
+
+        <!-- Hero Bottom Intro (Anchored Bottom-Left) -->
+        <div id="hero-intro" class="hero-bottom">
+          <div class="hero-intro">
+            <p class="hero-kicker label">BRANDING · UI/UX · MOTION · 2026</p>
+            <h1 class="hero-title">깊게 생각하고,<br />끝까지 만듭니다.</h1>
+          </div>
+
+          <p class="hero-hint label" aria-hidden="true">
+            SCROLL / DRAG TO EXPLORE
+          </p>
+        </div>
+
+        <!-- Desktop Bottom Horizontal Progress Scrubber -->
+        <div
+          id="strip-progress"
+          class="strip-progress"
+          role="slider"
+          tabindex="0"
+          aria-label="작품 스트립 탐색"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div class="strip-progress-track">
+            <i id="strip-progress-fill" class="strip-progress-fill" aria-hidden="true"></i>
+            <i id="strip-progress-thumb" class="strip-progress-thumb"></i>
+          </div>
+        </div>
+
+        <!-- Screen-reader accessible list of works -->
+        <ul id="strip-sr-list" class="sr-only"></ul>
+      </section>
+    </main>
+
+    <!-- #work Full-Screen Index Panel -->
+    <section
+      id="work"
+      class="page-panel work-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="work-panel-title"
+      aria-hidden="true"
+      inert
+    >
+      <div class="panel-bar">
+        <span class="panel-bar-no label">[ INDEX ]</span>
+        <span class="panel-bar-title">ALL WORK</span>
+        <span class="panel-bar-dots" aria-hidden="true"></span>
+        <button type="button" class="panel-close label" data-close-panel>
+          [ CLOSE ]
+        </button>
+      </div>
+
+      <div class="panel-body work-section">
+        <div class="section-head">
+          <h2 id="work-panel-title" class="title-en reveal">WORK</h2>
+          <span class="work-section-count label reveal">
+            (<span id="work-section-count">00</span>)
+          </span>
+        </div>
+        <hr class="rule" />
+
+        <ul id="work-list" class="work-list"></ul>
+
+        <div id="work-preview" class="work-preview" aria-hidden="true">
+          <div class="work-preview-frame">
+            <img
+              id="work-preview-img"
+              class="work-preview-img"
+              src=""
+              alt=""
+              referrerpolicy="no-referrer"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- #about Full-Screen Editorial Panel -->
+    <section
+      id="about"
+      class="page-panel about-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="about-panel-title"
+      aria-hidden="true"
+      inert
+    >
+      <div class="panel-bar">
+        <span class="panel-bar-no label">[ PROFILE ]</span>
+        <span class="panel-bar-title">SHIN DONGYEOP</span>
+        <span class="panel-bar-dots" aria-hidden="true"></span>
+        <button type="button" class="panel-close label" data-close-panel>
+          [ CLOSE ]
+        </button>
+      </div>
+
+      <div class="panel-body about-section">
+        <div class="about-top">
+          <h2 id="about-panel-title" class="about-label label reveal">[ ABOUT ]</h2>
+          <p class="about-intro reveal">
+            안녕하세요, 생각의 수심이 깊은 디자이너 신동엽입니다. 보이는 모습보다
+            ‘왜’를 먼저 파고들고, 기획과 디자인에서 멈추지 않고 실제로 작동하는
+            결과물까지 끝까지 만듭니다.
+          </p>
+        </div>
+
+        <div class="about-tables">
+          <hr class="rule" />
+          <div class="about-group">
+            <h3 class="about-group-label label reveal">EDUCATION</h3>
+            <ul class="about-rows">
+              <li class="about-row reveal">
+                <span class="about-row-year label">2024 – 2026</span>
+                <span class="about-row-desc">세경고등학교 크리에이티브미디어디자인과</span>
+              </li>
+            </ul>
+          </div>
+
+          <hr class="rule" />
+          <div class="about-group">
+            <h3 class="about-group-label label reveal">EXPERIENCE</h3>
+            <ul class="about-rows">
+              <li class="about-row reveal">
+                <span class="about-row-year label">2025</span>
+                <span class="about-row-desc">
+                  현장실습 · PNT — SNS 홍보 콘텐츠 · 제품 홍보영상 · 디지털 마케팅 콘텐츠 제작
+                </span>
+              </li>
+              <li class="about-row reveal">
+                <span class="about-row-year label">2025</span>
+                <span class="about-row-desc">
+                  파주시 고등학교 동아리 창업경진대회 파주시장상
+                </span>
+              </li>
+              <li class="about-row reveal">
+                <span class="about-row-year label">2024</span>
+                <span class="about-row-desc">
+                  파주시 고등학교 동아리 창업경진대회 파주 센터장상
+                </span>
+              </li>
+            </ul>
+          </div>
+
+          <hr class="rule" />
+          <div class="about-group">
+            <h3 class="about-group-label label reveal">SKILLS</h3>
+            <ul class="about-rows">
+              <li class="about-row reveal">
+                <span class="about-row-year label">DESIGN</span>
+                <span class="about-row-desc">Illustrator · Photoshop · Figma · Framer</span>
+              </li>
+              <li class="about-row reveal">
+                <span class="about-row-year label">MOTION</span>
+                <span class="about-row-desc">After Effects · Premiere Pro</span>
+              </li>
+              <li class="about-row reveal">
+                <span class="about-row-year label">AI</span>
+                <span class="about-row-desc">ChatGPT · Claude · Firefly · Kling 3.0 · Higgsfield</span>
+              </li>
+              <li class="about-row reveal">
+                <span class="about-row-year label">CERT.</span>
+                <span class="about-row-desc">
+                  컴퓨터그래픽기능사 · 웹디자인개발기능사 · GTQ 1급 · GTQi 1급 · ITQ 아래한글 · ITQ 파워포인트
+                </span>
+              </li>
+            </ul>
+          </div>
+          <hr class="rule" />
+        </div>
+      </div>
+    </section>
+
+    <!-- #contact Full-Screen Footer Panel -->
+    <footer
+      id="contact"
+      class="page-panel contact-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="contact-panel-title"
+      aria-hidden="true"
+      inert
+    >
+      <div class="panel-bar">
+        <span class="panel-bar-no label">[ INQUIRY ]</span>
+        <span class="panel-bar-title">CONTACT</span>
+        <span class="panel-bar-dots" aria-hidden="true"></span>
+        <button type="button" class="panel-close label" data-close-panel>
+          [ CLOSE ]
+        </button>
+      </div>
+
+      <div class="panel-body contact-footer">
+        <div class="contact-main">
+          <p id="contact-panel-title" class="contact-label label reveal">[ CONTACT ]</p>
+
+          <div class="contact-email-wrap reveal">
+            <a
+              id="contact-email"
+              href="mailto:sdy080326@gmail.com"
+              class="contact-email link-underline"
+            >sdy080326@gmail.com</a>
+
+            <button
+              type="button"
+              id="copy-email"
+              class="contact-copy label"
+              aria-live="polite"
+            >
+              [ COPY ]
+            </button>
+          </div>
+        </div>
+
+        <div class="contact-foot-wrap">
+          <hr class="rule" />
+          <div class="contact-bottom">
+            <p class="contact-copy-right label">
+              © <span id="footer-year">2026</span> SHIN DONGYEOP
+            </p>
+
+            <div class="contact-sns" aria-label="SNS">
+              <!-- TODO: Instagram 주소 입력 -->
+              <a href="#" class="contact-sns-link link-underline">Instagram</a>
+              <span class="menu-sep" aria-hidden="true">/</span>
+              <!-- TODO: Behance 주소 입력 -->
+              <a href="#" class="contact-sns-link link-underline">Behance</a>
+              <span class="menu-sep" aria-hidden="true">/</span>
+              <a href="mailto:sdy080326@gmail.com" class="contact-sns-link link-underline">Email</a>
+            </div>
+
+            <button
+              type="button"
+              id="back-to-top"
+              class="contact-top label link-underline"
+            >
+              [ BACK TO TOP ]
+            </button>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <!-- #work-XX Full-Screen Project Detail Overlay (Gobo Case-Study Layout) -->
+    <div
+      id="work-detail"
+      class="work-detail"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detail-title"
+      aria-hidden="true"
+      inert
+    >
+      <div class="detail-bar">
+        <span class="detail-bar-dot" aria-hidden="true"></span>
+        <span id="detail-bar-no" class="detail-bar-no"></span>
+        <span id="detail-bar-title" class="detail-bar-title"></span>
+        <span class="detail-bar-dots" aria-hidden="true"></span>
+        <button type="button" id="detail-close" class="detail-close label">
+          [ CLOSE ]
+        </button>
+        <div class="detail-progress-track" aria-hidden="true">
+          <i id="detail-progress-fill" class="detail-progress-fill"></i>
+        </div>
+      </div>
+
+      <article class="detail-body">
+        <!-- 1. Gobo Case Head: 50/50 Title Col + Editorial Statement Col -->
+        <header class="detail-case-head">
+          <div class="detail-title-col">
+            <p class="detail-kicker label">
+              <span class="detail-kicker-dot" aria-hidden="true"></span>
+              <span id="detail-kicker-no">[01]</span>
+              <span aria-hidden="true">·</span>
+              <span id="detail-kicker-year">2026</span>
+            </p>
+            <h2 id="detail-title" class="detail-title-en"></h2>
+            <p id="detail-title-ko" class="detail-title-ko"></p>
+          </div>
+
+          <div class="detail-statement-col">
+            <p id="detail-statement" class="detail-statement"></p>
+          </div>
+        </header>
+
+        <!-- 2. Hero Lead Cover -->
+        <figure id="detail-hero-cover" class="detail-hero-cover" hidden>
+          <div class="detail-hero-frame">
+            <img
+              id="detail-hero-img"
+              class="detail-hero-img"
+              src=""
+              alt=""
+              referrerpolicy="no-referrer"
+            />
+          </div>
+          <figcaption
+            id="detail-hero-caption"
+            class="detail-image-caption label"
+            hidden
+          ></figcaption>
+        </figure>
+
+        <!-- 3. Editorial Info Split: 50/50 Facts Table + Overview Story -->
+        <section class="detail-info-split" aria-label="프로젝트 정보">
+          <dl class="detail-facts">
+            <div class="detail-fact-row">
+              <dt class="detail-fact-key label">PROJECT</dt>
+              <dd id="detail-project-name" class="detail-fact-val"></dd>
+            </div>
+            <div class="detail-fact-row">
+              <dt class="detail-fact-key label">CATEGORY</dt>
+              <dd id="detail-category" class="detail-fact-val"></dd>
+            </div>
+            <div class="detail-fact-row">
+              <dt class="detail-fact-key label">YEAR</dt>
+              <dd id="detail-year" class="detail-fact-val"></dd>
+            </div>
+            <div id="detail-role-row" class="detail-fact-row" hidden>
+              <dt class="detail-fact-key label">ROLE</dt>
+              <dd id="detail-role" class="detail-fact-val"></dd>
+            </div>
+            <div id="detail-tools-row" class="detail-fact-row" hidden>
+              <dt class="detail-fact-key label">TOOLS</dt>
+              <dd id="detail-tools" class="detail-fact-val"></dd>
+            </div>
+            <div id="detail-duration-row" class="detail-fact-row" hidden>
+              <dt class="detail-fact-key label">DURATION</dt>
+              <dd id="detail-duration" class="detail-fact-val"></dd>
+            </div>
+          </dl>
+
+          <div class="detail-story">
+            <p class="detail-story-label label">OVERVIEW</p>
+            <p id="detail-desc" class="detail-desc"></p>
+          </div>
+        </section>
+
+        <!-- 3.5. Process Comparison Slider (if available) -->
+        <section
+          id="detail-process"
+          class="detail-process"
+          aria-label="프로세스 비교"
+          hidden
+        ></section>
+
+        <!-- 3.8. Editorial Context & Design Notes (from Framer Case Study) -->
+        <section
+          id="detail-story-blocks"
+          class="detail-story-blocks"
+          aria-label="프로젝트 기획 및 설계 설명"
+          hidden
+        ></section>
+
+        <!-- 4. Video Showcase (if available) -->
+        <div id="detail-video" class="detail-video" hidden></div>
+
+        <!-- 5. Project Gallery Boards & Chapter Notes -->
+        <div id="detail-images" class="detail-images"></div>
+
+        <!-- 5.5. Closing Editorial Breakdown & Takeaways -->
+        <section
+          id="detail-closing-notes"
+          class="detail-story-blocks detail-closing-notes"
+          aria-label="프로젝트 세부 해설 및 마무리"
+          hidden
+        ></section>
+
+        <!-- 6. Other Projects: Compact Prev / All Header + 80vh Auto-Transition Next Stage -->
+        <nav class="detail-other" aria-label="다른 작품 탐색">
+          <div class="detail-other-head">
+            <a id="detail-prev" href="#work" class="detail-prev-link">
+              <span class="label">← PREVIOUS</span>
+              <span id="detail-prev-no" class="label">[00]</span>
+              <span id="detail-prev-title" class="detail-prev-title"></span>
+            </a>
+            <a id="detail-all" href="#work" class="detail-all-link label link-underline">
+              [ ALL WORK ]
+            </a>
+          </div>
+
+          <a id="detail-next" href="#work" class="detail-next-stage">
+            <div class="detail-next-progress-track" aria-hidden="true">
+              <i id="detail-next-progress-fill" class="detail-next-progress-fill"></i>
+            </div>
+
+            <div id="detail-next-thumb" class="detail-next-backdrop" aria-hidden="true">
+              <img
+                id="detail-next-img-dim"
+                class="detail-next-cover detail-next-cover-dim"
+                src=""
+                alt=""
+                loading="lazy"
+              />
+              <div class="detail-next-cover-reveal">
+                <img
+                  id="detail-next-img"
+                  class="detail-next-cover"
+                  src=""
+                  alt=""
+                  loading="lazy"
+                />
+              </div>
+              <div class="detail-next-scrim"></div>
+            </div>
+
+            <div class="detail-next-content">
+              <div class="detail-next-meta">
+                <span class="detail-next-kicker label">NEXT PROJECT →</span>
+                <div class="detail-next-status">
+                  <span id="detail-next-no" class="label">[00]</span>
+                  <span id="detail-next-pct" class="detail-next-pct label">00%</span>
+                </div>
+              </div>
+
+              <div class="detail-next-caption">
+                <div class="detail-next-title-group">
+                  <span id="detail-next-title" class="detail-next-title"></span>
+                  <span id="detail-next-cat" class="detail-next-cat label"></span>
+                </div>
+                <span id="detail-next-hint" class="detail-next-hint label">
+                  SCROLL TO CONTINUE
+                </span>
+              </div>
+            </div>
+          </a>
+        </nav>
+      </article>
+
+      <!-- Detail Gallery Image Hover Tag: [ VIEW 3D ↗ ] -->
+      <div id="detail-cursor" class="detail-cursor" aria-hidden="true" data-show="0">
+        <span class="detail-cursor-tag">
+          <span class="strip-cursor-corner is-tl"></span>
+          <span class="strip-cursor-corner is-tr"></span>
+          <span class="strip-cursor-corner is-bl"></span>
+          <span class="strip-cursor-corner is-br"></span>
+          <span class="detail-cursor-dot"></span>
+          <span class="detail-cursor-label">[ VIEW 3D ↗ ]</span>
+        </span>
+      </div>
+    </div>
+  </body>
+</html>
