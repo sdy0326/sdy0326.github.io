@@ -6,6 +6,7 @@ const WORKS = [
     no: "01",
     title: "전시 큐레이션 앱",
     titleEn: "FRAME",
+    liveUrl: "https://smooth-feel-551462.framer.app/",
     subtitle: "흩어진 전시 정보와 관람 경험을, 나만의 취향으로",
     year: "2026",
     category: "Branding & UI/UX",
@@ -125,6 +126,8 @@ const WORKS = [
       {
         src: "images/01-08.jpg",
         caption: "FRAME 데스크톱 스테이지 화면",
+        link: "https://smooth-feel-551462.framer.app/",
+        linkLabel: "프로토타입 직접 써보기",
         note: "전시 포스터는 이미지 파일 대신 코드로 그려 브랜드의 색과 서체를 그대로 따르게 했으며, PC 접속 시 휴대폰 프레임 안에서 앱을 바로 체험할 수 있는 스테이지 화면을 제공합니다.",
       },
     ],
@@ -5282,6 +5285,21 @@ const WORKS = [
       setOptionalFactRow(detailRoleRowEl, detailRoleEl, work.role);
       setOptionalFactRow(detailToolsRowEl, detailToolsEl, work.tools);
       setOptionalFactRow(detailDurationRowEl, detailDurationEl, work.duration);
+      {
+        const liveRow = document.getElementById("detail-live-row");
+        const liveLink = document.getElementById("detail-live");
+        if (liveRow && liveLink) {
+          const liveUrl = typeof work.liveUrl === "string" ? work.liveUrl.trim() : "";
+          liveRow.hidden = !liveUrl;
+          if (liveUrl) {
+            liveLink.href = liveUrl;
+            liveLink.textContent = liveUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") + " ↗";
+          } else {
+            liveLink.removeAttribute("href");
+            liveLink.textContent = "";
+          }
+        }
+      }
 
       if (detailDescEl) {
         if (work.desc) {
@@ -5318,6 +5336,8 @@ const WORKS = [
               section,
               afterSection,
               resolvedSrc: resolveAssetSrc(src),
+              link: entry && typeof entry === "object" && typeof entry.link === "string" ? entry.link : "",
+              linkLabel: entry && typeof entry === "object" && entry.linkLabel ? entry.linkLabel : "LIVE PROTOTYPE",
               alt: formatWorkImageAlt(work, idx + 2),
               labelNo: `[${formatNo(idx + 1)}]`,
             };
@@ -5416,11 +5436,28 @@ const WORKS = [
 
             figure.appendChild(metaEl);
 
+
             if (item.note) {
               const noteEl = document.createElement("p");
               noteEl.className = "detail-image-note";
               noteEl.textContent = item.note;
               figure.appendChild(noteEl);
+            }
+
+            if (item.link) {
+              const linkEl = document.createElement("a");
+              linkEl.className = "detail-image-link";
+              linkEl.href = item.link;
+              linkEl.target = "_blank";
+              linkEl.rel = "noopener noreferrer";
+              const linkText = document.createElement("span");
+              linkText.textContent = item.linkLabel;
+              const linkArrow = document.createElement("span");
+              linkArrow.className = "detail-image-link-arrow";
+              linkArrow.setAttribute("aria-hidden", "true");
+              linkArrow.textContent = "↗";
+              linkEl.append(linkText, linkArrow);
+              figure.appendChild(linkEl);
             }
 
             const record = {

@@ -3434,6 +3434,45 @@ html.view-index .strip-progress,
   cursor: pointer;
 }
 
+/* 이미지 아래 외부 링크 버튼 (예: FRAME 라이브 프로토타입) */
+.detail-image-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  align-self: flex-start;
+  margin-top: 14px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(243, 243, 241, 0.28);
+  border-radius: 999px;
+  font-family: var(--font-ko);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+  background: rgba(243, 243, 241, 0.04);
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+}
+
+.detail-image-link:hover,
+.detail-image-link:focus-visible {
+  background: #e23b2e;
+  border-color: #e23b2e;
+  color: #ffffff;
+}
+
+.detail-image-link-arrow {
+  font-family: var(--font-mono);
+  transition: transform 0.25s ease;
+}
+
+.detail-image-link:hover .detail-image-link-arrow {
+  transform: translate(2px, -2px);
+}
+
+.detail-live-link {
+  word-break: break-all;
+}
+
 .detail-gallery-item.is-pending .detail-image-wrap {
   width: 100%;
   aspect-ratio: 16 / 10;
