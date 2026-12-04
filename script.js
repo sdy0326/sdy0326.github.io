@@ -5410,6 +5410,9 @@ const WORKS = [
 
             const wrap = document.createElement("div");
             wrap.className = "detail-image-wrap";
+            wrap.tabIndex = 0;
+            wrap.setAttribute("role", "button");
+            wrap.setAttribute("aria-label", "이미지 크게 보기 (3D)");
 
             const img = document.createElement("img");
             img.className = "detail-image";
@@ -5911,6 +5914,9 @@ const WORKS = [
       animate = true,
     } = {}) {
       if ((!isDetailOpen && !isDetailTransitioning) || !detailOverlay) return;
+      if (typeof window.__sdyCloseImgViewer === "function") {
+        window.__sdyCloseImgViewer({ instant: true, restoreFocus: false });
+      }
       if (typeof resetNextAutoTransitionRef === "function") {
         resetNextAutoTransitionRef();
       }
@@ -6570,6 +6576,178 @@ const WORKS = [
         );
       }
     }
+
+    // ── Image viewer: [ VIEW 3D ↗ ] — 상세 이미지 클릭 시 전체 화면 + 마우스 따라 기울어지는 3D 뷰
+    (() => {
+      const viewerEl = document.getElementById("img-viewer");
+      if (!viewerEl || !detailOverlay) return;
+      const stageEl = viewerEl.querySelector(".img-viewer-stage");
+      const imgEl = viewerEl.querySelector(".img-viewer-img");
+      const countEl = viewerEl.querySelector(".img-viewer-count");
+      const capEl = viewerEl.querySelector(".img-viewer-caption");
+      const closeBtn = viewerEl.querySelector(".img-viewer-close");
+      const prevBtn = viewerEl.querySelector(".img-viewer-prev");
+      const nextBtn = viewerEl.querySelector(".img-viewer-next");
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let items = [];
+      let idx = 0;
+      let isOpen = false;
+      let returnFocusEl = null;
+      let prevOverflow = "";
+      let hideTimer = 0;
+      let swipeX = null;
+
+      const collect = () =>
+        Array.from(
+          detailOverlay.querySelectorAll(".detail-hero-frame img, .detail-image-wrap img")
+        )
+          .filter((img) => img.getAttribute("src"))
+          .map((img) => {
+            const fig = img.closest("figure");
+            let caption = "";
+            if (fig) {
+              const c = fig.querySelector(".detail-image-caption");
+              caption = c ? c.textContent : "";
+            } else {
+              const hc = document.getElementById("detail-hero-caption");
+              caption = hc && !hc.hidden ? hc.textContent : "";
+            }
+            return {
+              el: img,
+              src: img.currentSrc || img.src,
+              alt: img.alt || "",
+              caption: (caption || "").trim(),
+              long: Boolean(img.closest(".is-long-page")),
+            };
+          });
+
+      const resetTilt = () => {
+        imgEl.style.transform = "";
+        viewerEl.classList.remove("is-tilting");
+      };
+
+      const show = (i) => {
+        if (!items.length) return;
+        idx = (i + items.length) % items.length;
+        const it = items[idx];
+        resetTilt();
+        viewerEl.classList.toggle("is-long", it.long);
+        imgEl.src = it.src;
+        imgEl.alt = it.alt;
+        countEl.textContent = `${String(idx + 1).padStart(2, "0")} / ${String(items.length).padStart(2, "0")}`;
+        capEl.textContent = it.caption;
+        const multi = items.length > 1;
+        prevBtn.hidden = !multi;
+        nextBtn.hidden = !multi;
+        stageEl.scrollTop = 0;
+      };
+
+      const open = (startImg) => {
+        items = collect();
+        if (!items.length) return;
+        const start = Math.max(0, items.findIndex((it) => it.el === startImg));
+        returnFocusEl = document.activeElement;
+        window.clearTimeout(hideTimer);
+        viewerEl.hidden = false;
+        show(start);
+        prevOverflow = detailOverlay.style.overflow;
+        detailOverlay.style.overflow = "hidden";
+        isOpen = true;
+        window.requestAnimationFrame(() => viewerEl.classList.add("is-open"));
+        try { closeBtn.focus({ preventScroll: true }); } catch (_) {}
+      };
+
+      const close = ({ instant = false, restoreFocus = true } = {}) => {
+        if (!isOpen) return;
+        isOpen = false;
+        viewerEl.classList.remove("is-open");
+        detailOverlay.style.overflow = prevOverflow;
+        resetTilt();
+        const finish = () => {
+          viewerEl.hidden = true;
+          imgEl.removeAttribute("src");
+        };
+        if (instant) finish();
+        else hideTimer = window.setTimeout(finish, 260);
+        if (restoreFocus && returnFocusEl && typeof returnFocusEl.focus === "function") {
+          try { returnFocusEl.focus({ preventScroll: true }); } catch (_) {}
+        }
+      };
+      window.__sdyCloseImgViewer = close;
+
+      detailOverlay.addEventListener("click", (e) => {
+        if (!isDetailOpen || isOpen) return;
+        if (e.target.closest("a, button")) return;
+        const wrap = e.target.closest(".detail-image-wrap, .detail-hero-frame");
+        if (!wrap) return;
+        const img = wrap.querySelector("img");
+        if (!img || !img.getAttribute("src")) return;
+        open(img);
+      });
+
+      detailOverlay.addEventListener("keydown", (e) => {
+        if (isOpen || (e.key !== "Enter" && e.key !== " ")) return;
+        const wrap = e.target.closest && e.target.closest(".detail-image-wrap");
+        if (!wrap) return;
+        e.preventDefault();
+        const img = wrap.querySelector("img");
+        if (img && img.getAttribute("src")) open(img);
+      });
+
+      closeBtn.addEventListener("click", () => close());
+      prevBtn.addEventListener("click", () => show(idx - 1));
+      nextBtn.addEventListener("click", () => show(idx + 1));
+      viewerEl.addEventListener("click", (e) => {
+        if (e.target === viewerEl || e.target === stageEl) close();
+      });
+
+      // 3D tilt (mouse only)
+      viewerEl.addEventListener("pointermove", (e) => {
+        if (!isOpen || e.pointerType !== "mouse" || reduceMotion.matches) return;
+        if (viewerEl.classList.contains("is-long")) return;
+        const nx = e.clientX / window.innerWidth - 0.5;
+        const ny = e.clientY / window.innerHeight - 0.5;
+        viewerEl.classList.add("is-tilting");
+        imgEl.style.transform = `rotateY(${(nx * 16).toFixed(2)}deg) rotateX(${(-ny * 12).toFixed(2)}deg) translateZ(0)`;
+      });
+      viewerEl.addEventListener("pointerleave", resetTilt);
+
+      // swipe (touch)
+      viewerEl.addEventListener("pointerdown", (e) => {
+        swipeX = e.pointerType === "mouse" ? null : e.clientX;
+      });
+      viewerEl.addEventListener("pointerup", (e) => {
+        if (swipeX === null || items.length < 2) return;
+        const dx = e.clientX - swipeX;
+        swipeX = null;
+        if (Math.abs(dx) > 50) show(idx + (dx < 0 ? 1 : -1));
+      });
+
+      // keys: 뷰어가 열려 있으면 상세 페이지의 ESC/포커스 처리보다 먼저 처리
+      window.addEventListener(
+        "keydown",
+        (e) => {
+          if (!isOpen) return;
+          if (e.key === "Escape") {
+            close();
+          } else if (e.key === "ArrowLeft" && items.length > 1) {
+            show(idx - 1);
+          } else if (e.key === "ArrowRight" && items.length > 1) {
+            show(idx + 1);
+          } else if (e.key === "Tab") {
+            const btns = [closeBtn, prevBtn, nextBtn].filter((b) => !b.hidden);
+            const cur = btns.indexOf(document.activeElement);
+            const next = (cur + (e.shiftKey ? -1 : 1) + btns.length) % btns.length;
+            btns[next].focus();
+          } else {
+            return;
+          }
+          e.preventDefault();
+          e.stopImmediatePropagation();
+        },
+        true
+      );
+    })();
 
     // ESC + Focus trap for Detail Overlay & Page Panels
     document.addEventListener("keydown", (event) => {

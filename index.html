@@ -696,6 +696,20 @@
         </nav>
       </article>
 
+      <!-- Image viewer (VIEW 3D) -->
+      <div id="img-viewer" class="img-viewer" role="dialog" aria-modal="true" aria-label="이미지 크게 보기" hidden>
+        <div class="img-viewer-stage">
+          <img class="img-viewer-img" alt="" draggable="false" />
+        </div>
+        <div class="img-viewer-bar">
+          <span class="img-viewer-count label"></span>
+          <span class="img-viewer-caption"></span>
+        </div>
+        <button type="button" class="img-viewer-btn img-viewer-close label">[ CLOSE ]</button>
+        <button type="button" class="img-viewer-btn img-viewer-prev" aria-label="이전 이미지">←</button>
+        <button type="button" class="img-viewer-btn img-viewer-next" aria-label="다음 이미지">→</button>
+      </div>
+
       <!-- Detail Gallery Image Hover Tag: [ VIEW 3D ↗ ] -->
       <div id="detail-cursor" class="detail-cursor" aria-hidden="true" data-show="0">
         <span class="detail-cursor-tag">
