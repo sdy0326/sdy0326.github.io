@@ -950,6 +950,56 @@ const WORKS = [
   const detailStatementEl = document.getElementById("detail-statement");
   const detailHeroCoverEl = document.getElementById("detail-hero-cover");
   const detailHeroImgEl = document.getElementById("detail-hero-img");
+
+  // 상세 상단 시네마틱 영상: 영상 작품은 대표 이미지 위로 무음 루프 영상이 서서히 깔림
+  let detailHeroVideoTimer = 0;
+  function setDetailHeroVideo(heroFrame, work, posterSrc) {
+    window.clearTimeout(detailHeroVideoTimer);
+    if (!heroFrame) return;
+    const old = heroFrame.querySelector(".detail-hero-video");
+    if (old) {
+      try {
+        old.pause();
+      } catch {
+        // Ignore
+      }
+      old.removeAttribute("src");
+      old.load();
+      old.remove();
+    }
+    heroFrame.classList.remove("has-video");
+    const rawSrc =
+      work && typeof work.preview === "string" ? work.preview.trim() : "";
+    if (!rawSrc) return;
+    if (
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    const video = document.createElement("video");
+    video.className = "detail-hero-video";
+    video.muted = true;
+    video.defaultMuted = true;
+    video.loop = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.setAttribute("muted", "");
+    video.setAttribute("aria-hidden", "true");
+    video.preload = "auto";
+    if (posterSrc) video.poster = posterSrc;
+    video.addEventListener("playing", () => {
+      video.classList.add("is-playing");
+    });
+    heroFrame.classList.add("has-video");
+    heroFrame.appendChild(video);
+    // 카드 → 상세 확대 전환이 끝난 뒤 재생 시작
+    detailHeroVideoTimer = window.setTimeout(() => {
+      if (!video.isConnected) return;
+      video.src = resolveAssetSrc(rawSrc);
+      video.play().catch(() => {});
+    }, 700);
+  }
   const detailHeroCaptionEl = document.getElementById("detail-hero-caption");
   const detailProjectNameEl = document.getElementById("detail-project-name");
   const detailYearEl = document.getElementById("detail-year");
@@ -1735,6 +1785,7 @@ const WORKS = [
       uniform float uPreviewSlot;
       uniform float uPreviewMix;
       uniform float uPreviewAspect;
+      uniform float uVel;
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
@@ -1782,6 +1833,19 @@ const WORKS = [
         return col;
       }
 
+      vec2 cellUV(float ci, float ri, vec2 iuv) {
+        return vec2(
+          (ci + clamp(iuv.x, 0.002, 0.998)) / uGrid.x,
+          (ri + (96.0 + clamp(iuv.y * 512.0, 1.0, 511.0)) / 608.0) / uGrid.y
+        );
+      }
+
+      // 스크롤 속도에 따라 카드가 활처럼 휘는 양 (카드 중앙이 가장 많이)
+      float velBow(float along, float sz) {
+        float n = clamp(along / (sz * 0.5), -1.0, 1.0);
+        return uVel * sz * 0.11 * (1.0 - n * n);
+      }
+
       vec4 sampleCardBody(float k, vec2 c, float sz, float hT) {
         float inside = clamp(0.5 - sdBox(c, vec2(sz, sz) * 0.5, min(uRad, sz * 0.5)), 0.0, 1.0);
         if (inside <= 0.0) return vec4(0.0);
@@ -1789,11 +1853,19 @@ const WORKS = [
         float ci = mod(slot, uGrid.x);
         float ri = floor(slot / uGrid.x + 0.001);
         vec2 iuv = vec2(c.x / sz + 0.5, c.y / sz + 0.5);
-        vec2 auv = vec2(
-          (ci + clamp(iuv.x, 0.002, 0.998)) / uGrid.x,
-          (ri + (96.0 + clamp(iuv.y * 512.0, 1.0, 511.0)) / 608.0) / uGrid.y
-        );
-        vec3 img = texture2D(uAtlas, auv).rgb;
+        vec3 img;
+        if (abs(uVel) > 0.02) {
+          // RGB split: 빠르게 넘길 때 채널이 이동 방향으로 갈라짐
+          vec2 dir = uVert > 0.5 ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+          vec2 d = dir * uVel * 0.022;
+          img = vec3(
+            texture2D(uAtlas, cellUV(ci, ri, iuv + d)).r,
+            texture2D(uAtlas, cellUV(ci, ri, iuv)).g,
+            texture2D(uAtlas, cellUV(ci, ri, iuv - d)).b
+          );
+        } else {
+          img = texture2D(uAtlas, cellUV(ci, ri, iuv)).rgb;
+        }
         if (uPreviewMix > 0.001 && abs(k - uPreviewSlot) < 0.5) {
           vec2 vuv = iuv;
           if (uPreviewAspect > 1.0) {
@@ -1881,6 +1953,11 @@ const WORKS = [
         float sz = uS * (1.0 - 0.07 * uShrink) * (1.0 + 0.025 * hT);
         float cc = uC0 + sin(s * 0.0042 + uTime * 0.85) * uWob;
         vec2 c = vert ? vec2(X - cc, local) : vec2(local, X - cc);
+        if (vert) {
+          c.x += velBow(c.y, sz);
+        } else {
+          c.y += velBow(c.x, sz);
+        }
         vec4 col = sampleCardBody(k, c, sz, hT);
         if (labelVis > 0.001) {
           vec4 lab = sampleCardLabel(k, c, sz, labelVis);
@@ -1938,6 +2015,11 @@ const WORKS = [
         float sz = uS * (1.0 - 0.07 * uShrink) * (1.0 + 0.025 * hT);
         float cc = uC0 + sin(s * 0.0042 + uTime * 0.85) * uWob;
         vec2 c = vert ? vec2(X - cc, local) : vec2(local, X - cc);
+        if (vert) {
+          c.x += velBow(c.y, sz);
+        } else {
+          c.y += velBow(c.x, sz);
+        }
         return sampleCardLabel(k, c, sz, labelVis);
       }
 
@@ -2043,6 +2125,7 @@ const WORKS = [
       "uPreviewSlot",
       "uPreviewMix",
       "uPreviewAspect",
+      "uVel",
     ];
 
     const introCtrl = createIntroController();
@@ -2237,14 +2320,22 @@ const WORKS = [
         window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
       if (!fallbackIsCoarse) {
-        cards.forEach((card, idx) => {
-          const work = sortedWorks[idx];
-          if (!work || !work.preview) return;
-          card.addEventListener("mouseenter", () =>
-            startFallbackPreview(card, work)
+        // 화면에 보이는 영상 카드는 자동 재생 (마우스 호버 불필요)
+        if ("IntersectionObserver" in window) {
+          const fallbackIO = new IntersectionObserver(
+            (entries) => {
+              entries.forEach((en) => {
+                const idx = cards.indexOf(en.target);
+                const work = sortedWorks[idx];
+                if (!work || !work.preview) return;
+                if (en.isIntersecting) startFallbackPreview(en.target, work);
+                else stopFallbackPreview(en.target);
+              });
+            },
+            { root: fallbackEl, threshold: 0.25 }
           );
-          card.addEventListener("mouseleave", () => stopFallbackPreview(card));
-        });
+          cards.forEach((card) => fallbackIO.observe(card));
+        }
       } else {
         let activeFallbackCard = null;
         const syncFallbackCenter = () => {
@@ -2463,9 +2554,14 @@ const WORKS = [
         gl.UNSIGNED_BYTE,
         atlasCanvas
       );
+      if (typeof previewVideoMap !== "undefined") {
+        previewVideoMap.forEach((entry) => {
+          entry.lastTime = -1;
+        });
+      }
     }
 
-    // Lazy card hover / mobile-center preview video cache (loaded on first hover only)
+    // Card video cache (created when a video card first comes on screen)
     const previewVideoMap = new Map();
     let activePreviewSlot = null;
     let activePreviewWorkIdx = null;
@@ -2520,6 +2616,78 @@ const WORKS = [
       return entry;
     }
 
+    function workHasCardVideo(workIdx) {
+      const work = sortedWorks[workIdx];
+      return Boolean(work && typeof work.preview === "string" && work.preview.trim());
+    }
+
+    const cardVidCanvas = document.createElement("canvas");
+    cardVidCanvas.width = 512;
+    cardVidCanvas.height = 512;
+    const cardVidCtx = cardVidCanvas.getContext("2d");
+
+    function syncCardVideos(want) {
+      previewVideoMap.forEach((entry, wi) => {
+        if (!want.has(wi) && !entry.video.paused) {
+          try {
+            entry.video.pause();
+          } catch {
+            // Ignore
+          }
+        }
+      });
+      want.forEach((wi) => {
+        const entry = getOrCreatePreviewVideo(wi);
+        if (entry && !entry.failed && entry.video.paused) {
+          entry.video.play().catch(() => {});
+        }
+      });
+    }
+
+    function uploadCardVideoFrames(want) {
+      if (!gl || !want.size || !cardVidCtx) return;
+      const now = performance.now();
+      want.forEach((wi) => {
+        const entry = previewVideoMap.get(wi);
+        if (!entry || !entry.ready || entry.failed) return;
+        const vid = entry.video;
+        if (vid.readyState < 2 || vid.paused) return;
+        if (vid.currentTime === entry.lastTime) return;
+        if (now - (entry.lastUpload || 0) < 33) return; // ~30fps
+        const vw = vid.videoWidth;
+        const vh = vid.videoHeight;
+        if (!vw || !vh) return;
+        if (!entry.fadeStart) entry.fadeStart = now;
+        const cellX = (wi % gridCols) * 512;
+        const cellY = Math.floor(wi / gridCols) * ATLAS_CELL_H + ATLAS_LABEL_H;
+        try {
+          const side = Math.min(vw, vh);
+          const alpha = Math.min(1, (now - entry.fadeStart) / 450);
+          cardVidCtx.globalAlpha = 1;
+          if (alpha < 1) {
+            cardVidCtx.drawImage(atlasCanvas, cellX, cellY, 512, 512, 0, 0, 512, 512);
+          }
+          cardVidCtx.globalAlpha = alpha;
+          cardVidCtx.drawImage(vid, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, 512, 512);
+          cardVidCtx.globalAlpha = 1;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+          gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+          gl.texSubImage2D(gl.TEXTURE_2D, 0, cellX, cellY, gl.RGBA, gl.UNSIGNED_BYTE, cardVidCanvas);
+          entry.lastTime = vid.currentTime;
+          entry.lastUpload = now;
+        } catch {
+          entry.failed = true;
+          try {
+            vid.pause();
+          } catch {
+            // Ignore
+          }
+          uploadAtlas();
+        }
+      });
+    }
+
     function pausePreviewEntry(workIdx) {
       if (workIdx === null || workIdx === undefined) return;
       const entry = previewVideoMap.get(workIdx);
@@ -2534,12 +2702,14 @@ const WORKS = [
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden && activePreviewWorkIdx !== null) {
-        pausePreviewEntry(activePreviewWorkIdx);
-        activePreviewSlot = null;
-        activePreviewWorkIdx = null;
-        previewMix = 0;
-      }
+      if (!document.hidden) return;
+      previewVideoMap.forEach((entry) => {
+        try {
+          entry.video.pause();
+        } catch {
+          // Ignore
+        }
+      });
     });
 
     function drawFittedLabelLine(text, x, y, maxWidth, startPx, minPx, color) {
@@ -2908,6 +3078,7 @@ const WORKS = [
     let driftBlend = 1;
     let wobVel = 0;
     let shrinkAmt = 0;
+    let velFx = 0;
     let prevPos = 0;
     let currentBendAmt = 1;
     let currentTimeSec = 0;
@@ -3872,6 +4043,12 @@ const WORKS = [
       shrinkAmt +=
         (normSpeed - shrinkAmt) * (normSpeed > shrinkAmt ? 0.25 : 0.06) * f60;
       wobVel += (normSpeed - wobVel) * 0.12 * f60;
+      {
+        const signedNorm = Math.max(-1, Math.min(1, speed / 2400));
+        const rising = Math.abs(signedNorm) > Math.abs(velFx);
+        velFx += (signedNorm - velFx) * (rising ? 0.2 : 0.07) * f60;
+        if (Math.abs(velFx) < 0.004) velFx = 0;
+      }
 
       const bendAmt = 1;
       currentBendAmt = bendAmt;
@@ -3985,89 +4162,32 @@ const WORKS = [
         vscrubThumb.style.transform = `translateY(${(frac * 159).toFixed(1)}px)`;
       }
 
-      // Card hover (desktop) / center-card (mobile) muted loop video preview
-      let desiredPreviewSlot = null;
-      if (
-        !reduced &&
-        !document.hidden &&
-        !isAnyOverlayOpen() &&
-        introSec >= 1.55 &&
-        !isDragging &&
-        nextHover !== null
-      ) {
-        const candIdx = wrapIdx(nextHover);
-        const candWork = sortedWorks[candIdx];
-        const hasPreview = Boolean(
-          candWork &&
-            typeof candWork.preview === "string" &&
-            candWork.preview.trim()
-        );
-        if (hasPreview && (!isCoarse || Math.abs(speed) < 320)) {
-          desiredPreviewSlot = nextHover;
-        }
-      }
-
-      if (desiredPreviewSlot !== activePreviewSlot) {
-        if (activePreviewWorkIdx !== null) {
-          pausePreviewEntry(activePreviewWorkIdx);
-        }
-        activePreviewSlot = desiredPreviewSlot;
-        if (activePreviewSlot !== null) {
-          activePreviewWorkIdx = wrapIdx(activePreviewSlot);
-          const entry = getOrCreatePreviewVideo(activePreviewWorkIdx);
-          if (entry && !entry.failed) {
-            entry.lastTime = -1;
-            entry.video.play().catch(() => {});
-          }
-        } else {
-          activePreviewWorkIdx = null;
-        }
-      }
-
-      const activePreviewEntry =
-        activePreviewWorkIdx !== null
-          ? previewVideoMap.get(activePreviewWorkIdx)
-          : null;
-      const previewPlaying = Boolean(
-        gl &&
-          activePreviewSlot !== null &&
-          activePreviewEntry &&
-          activePreviewEntry.ready &&
-          !activePreviewEntry.failed &&
-          !activePreviewEntry.video.paused &&
-          activePreviewEntry.video.readyState >= 2
-      );
-
-      if (previewPlaying) {
-        const vid = activePreviewEntry.video;
-        if (vid.currentTime !== activePreviewEntry.lastTime) {
-          try {
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, previewTex);
-            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-            gl.texImage2D(
-              gl.TEXTURE_2D,
-              0,
-              gl.RGBA,
-              gl.RGBA,
-              gl.UNSIGNED_BYTE,
-              vid
-            );
-            gl.activeTexture(gl.TEXTURE0);
-            activePreviewEntry.lastTime = vid.currentTime;
-            previewTexHasFrame = true;
-            previewTexSlot = activePreviewSlot;
-            previewTexAspect = activePreviewEntry.aspect;
-          } catch {
-            activePreviewEntry.failed = true;
+      // 카드 영상: 영상 작품 카드는 화면에 보이는 동안 무음 루프 재생 (모바일은 가운데 카드만)
+      {
+        const wantPlay = new Set();
+        if (
+          !reduced &&
+          !document.hidden &&
+          !isAnyOverlayOpen() &&
+          introSec >= 1.55 &&
+          atlasReady &&
+          currentViewMode === "strip"
+        ) {
+          if (isCoarse) {
+            const wi = wrapIdx(Math.round(pos / stride));
+            if (workHasCardVideo(wi)) wantPlay.add(wi);
+          } else {
+            const span = isVert ? H : W;
+            const kMin = Math.floor((0 - a0 + pos) / stride + 0.5) - 1;
+            const kMax = Math.floor((span - a0 + pos) / stride + 0.5) + 1;
+            for (let k = kMin; k <= kMax; k += 1) {
+              const wi = wrapIdx(k);
+              if (workHasCardVideo(wi)) wantPlay.add(wi);
+            }
           }
         }
-        previewMix = Math.min(1, previewMix + dt / 0.22);
-      } else {
-        previewMix = Math.max(0, previewMix - dt / 0.18);
-        if (previewMix <= 0.001 && activePreviewSlot === null) {
-          previewTexSlot = -1e4;
-        }
+        syncCardVideos(wantPlay);
+        uploadCardVideoFrames(wantPlay);
       }
 
       // WebGL draw
@@ -4118,6 +4238,7 @@ const WORKS = [
         );
         gl.uniform1f(U.uPreviewMix, previewTexHasFrame ? previewMix : 0);
         gl.uniform1f(U.uPreviewAspect, previewTexAspect);
+        gl.uniform1f(U.uVel, reduced ? 0 : velFx);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
 
@@ -5265,7 +5386,9 @@ const WORKS = [
             }
           }
           detailHeroCoverEl.hidden = false;
+          setDetailHeroVideo(heroFrame, work, heroSrc);
         } else {
+          setDetailHeroVideo(heroFrame, null, "");
           if (heroFrame) heroFrame.style.aspectRatio = "";
           detailHeroImgEl.onload = null;
           detailHeroImgEl.src = "";
@@ -5916,6 +6039,16 @@ const WORKS = [
       if ((!isDetailOpen && !isDetailTransitioning) || !detailOverlay) return;
       if (typeof window.__sdyCloseImgViewer === "function") {
         window.__sdyCloseImgViewer({ instant: true, restoreFocus: false });
+      }
+      {
+        const heroVid = detailOverlay.querySelector(".detail-hero-video");
+        if (heroVid) {
+          try {
+            heroVid.pause();
+          } catch {
+            // Ignore
+          }
+        }
       }
       if (typeof resetNextAutoTransitionRef === "function") {
         resetNextAutoTransitionRef();
