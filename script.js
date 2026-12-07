@@ -48,11 +48,6 @@ const WORKS = [
         note: "‘취향 탐색형’과 ‘조건 중심형’ 두 관람객의 선택 기준과 불편 지점을 정리했습니다. 인물 사진과 인용 문장은 기획 설명을 위한 가상 페르소나입니다.",
       },
       {
-        src: "images/01-03.png",
-        caption: "FRAME 페르소나 우선순위 — TWO WAYS TO FIND ART (Figma 원본)",
-        note: "‘먼저 끌리는 사람’과 ‘먼저 좁히는 사람’ 어느 쪽에서 시작해도 저장과 예약으로 이어지도록 화면 우선순위를 정리했습니다.",
-      },
-      {
         src: "images/01-04.png",
         caption: "FRAME 페인포인트 — WHERE THE JOURNEY BREAKS (Figma 원본)",
         section: {
@@ -90,25 +85,11 @@ const WORKS = [
         },
       },
       {
-        src: "images/01-06.png",
-        caption: "FRAME 브랜드 기초·확장 가이드 (Figma 원본)",
-        note: "포스터 제목에 Anton, 본문과 UI에 Pretendard, 번호와 라벨에 JetBrains Mono를 써서 정보의 위계를 나누고, 궤도처럼 겹친 선 그래픽으로 시선이 작품 주위를 맴도는 모습을 표현했습니다.",
-        afterSection: {
-          kicker: "COMPONENTS & USER FLOW",
-          title: "컴포넌트와 전체 사용자 흐름",
-          paragraphs: [
-            "Figma에서 전시 카드, 배지, 칩, 버튼, 북마크, 검색 필드, 하단 내비게이션과 11종의 아이콘을 같은 선 굵기로 설계했습니다. 또한 빈 화면·오류·결제 대기·좌석 만료 같은 예외 상황까지 막히지 않도록 문구와 버튼을 함께 정의했습니다.",
-          ],
-          bullets: [
-            "Core experience · 홈, 탐색, 전시 상세, 아카이브",
-            "Complete journey · 취향 설정 → 상세 필터 → 저장 → 예약 일정·티켓 → 관람 기록 → 마이 프레임",
-            "States · 빈 보관함, 오류, 좌석 확보 만료, 결제 대기·취소·환불 상태 대응",
-          ],
-        },
-      },
-      {
-        src: "images/01-07.jpg",
-        caption: "FRAME 전시 상세 화면 3종",
+        src: "images/01-08.jpg",
+        caption: "FRAME 데스크톱 스테이지 화면",
+        link: "https://smooth-feel-551462.framer.app/",
+        linkLabel: "프로토타입 직접 써보기",
+        note: "전시 포스터는 이미지 파일 대신 코드로 그려 브랜드의 색과 서체를 그대로 따르게 했으며, PC 접속 시 휴대폰 프레임 안에서 앱을 바로 체험할 수 있는 스테이지 화면을 제공합니다.",
         section: {
           kicker: "APP UI",
           title: "Framer 구현 · 실제로 눌러보는 앱",
@@ -122,13 +103,6 @@ const WORKS = [
             "기록 & 작가 피드 · 사진·한 줄 감상 아카이브, 작가가 직접 작품을 올리는 피드",
           ],
         },
-      },
-      {
-        src: "images/01-08.jpg",
-        caption: "FRAME 데스크톱 스테이지 화면",
-        link: "https://smooth-feel-551462.framer.app/",
-        linkLabel: "프로토타입 직접 써보기",
-        note: "전시 포스터는 이미지 파일 대신 코드로 그려 브랜드의 색과 서체를 그대로 따르게 했으며, PC 접속 시 휴대폰 프레임 안에서 앱을 바로 체험할 수 있는 스테이지 화면을 제공합니다.",
       },
     ],
     closingNotes: [
@@ -177,7 +151,7 @@ const WORKS = [
     cursor: "zero",
     cardBg: "#2D5BFF",
     cardBgEdge: "#1533A8",
-    tint: [0.2, 0.38, 1.0],
+    tint: [0.2, 0.38, 1],
     desc: "매경 AI 공모전에 출품한 삼성증권 다이렉트 IRP 30초 광고로, 기획·카피·스토리보드부터 AI 영상 생성, 편집, 모션그래픽, 사운드 믹스까지 혼자 만들었습니다. 잔고도 경력도 0인 숫자 ‘0’ 캐릭터가 삼성증권 면접장에 들어서고, 마지막 질문인 수수료마저 ‘0입니다’라고 답하는 순간 ‘영입!’되는 이야기입니다. 약점처럼 보이던 0을 서비스의 가장 큰 장점으로 뒤집었습니다.",
     storySections: [
       {
@@ -316,10 +290,6 @@ const WORKS = [
         },
       },
       {
-        src: "images/02-03.png",
-        caption: "PAJU404 브랜드 포스터",
-      },
-      {
         src: "images/02-04.png",
         caption: "PAJU404 앱 화면",
         section: {
@@ -331,54 +301,24 @@ const WORKS = [
         },
       },
       {
-        src: "images/02-05.jpg",
-        caption: "PAJU404 아이덴티티 적용",
+        src: "images/02-g1.jpg",
+        caption: "PAJU404 아이덴티티 적용 · 굿즈 (명함 · 티셔츠 · 모자 · 에코백)",
         section: {
-          kicker: "IDENTITY DESIGN",
+          kicker: "IDENTITY & GOODS",
           title: "시각 언어 · 오류 코드를 탐험의 단서로",
           paragraphs: [
             "픽셀 로고와 갈무리11 서체, 오류창을 닮은 그래픽으로 서비스의 디지털 탐험 콘셉트를 표현했습니다. 블랙 바탕에 선명한 그린과 레드를 조합하고, 지도·버튼·미션 완료 화면까지 같은 시각 언어를 이어갔습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/02-06.png",
-        caption: "PAJU404 티셔츠",
-        section: {
-          kicker: "GOODS",
-          title: "브랜드 확장 · 화면 밖에서도 이어지는 탐험",
-          paragraphs: [
             "앱 UI의 그래픽과 색상을 포스터, 뉴스레터, 명함, 의류·소품 목업에 적용했습니다. 뉴스레터에서는 장소 탐색·미션·커뮤니티를 소개하며 서비스의 이용 방식과 분위기를 함께 전달했습니다.",
           ],
         },
       },
       {
-        src: "images/02-07.png",
-        caption: "PAJU404 모자",
-      },
-      {
-        src: "images/02-08.png",
-        caption: "PAJU404 에코백",
-      },
-      {
-        src: "images/02-09.png",
-        caption: "PAJU404 뉴스레터 1",
+        src: "images/02-g2.jpg",
+        caption: "PAJU404 뉴스레터 시리즈 4편",
         section: {
           kicker: "EMAIL NEWSLETTER",
           title: "장소 탐색 · 미션 · 커뮤니티를 소개하는 뉴스레터 시리즈",
         },
-      },
-      {
-        src: "images/02-10.png",
-        caption: "PAJU404 뉴스레터 2",
-      },
-      {
-        src: "images/02-11.png",
-        caption: "PAJU404 뉴스레터 3",
-      },
-      {
-        src: "images/02-12.png",
-        caption: "PAJU404 뉴스레터 4",
       },
     ],
     process: [],
@@ -463,79 +403,28 @@ const WORKS = [
         },
       },
       {
-        src: "images/04-03.jpg",
-        caption: "PICK YOUR GEAR — 기어 투표 섹션",
+        src: "images/04-g2.jpg",
+        caption: "FESTA SELECTION · BRAND FILM · PLAY YOUR STYLE — 제품 큐레이션 구간",
         section: {
-          kicker: "CHAPTER 02 — PICK YOUR GEAR",
-          title: "당신의 원픽은 무엇인가요?",
-          paragraphs: [
-            "마우스·키보드·헤드셋 중 하나에 투표하는 첫 참여 섹션입니다. 선택지를 세 개로 좁히고 큰 제품 이미지와 라디오 버튼만 남겨, 스크롤을 멈추고 바로 누르게 만드는 데 집중했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/04-04.jpg",
-        caption: "FESTA SELECTION — 게이밍 기어 12종 그리드",
-        section: {
-          kicker: "CHAPTER 03 — FESTA SELECTION",
-          title: "지금 주목해야 할 게이밍 기어",
+          kicker: "CHAPTER 02 — CURATION",
+          title: "제품을 보여주는 세 가지 방식",
           paragraphs: [
             "페스타 대상 제품 12종을 3열 그리드로 정리했습니다. 카테고리 → 제품명 → ‘제품 자세히 보기’ 순서로 정보 위계를 통일해, 많은 제품도 한눈에 비교되도록 했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/04-05.jpg",
-        caption: "BRAND FILM — 브랜드 영상 구간",
-        section: {
-          kicker: "CHAPTER 04 — BRAND FILM",
-          title: "플레이의 가능성을 넓히다",
-          paragraphs: [
             "제품 나열 사이에 브랜드 영상 구간을 두어 쇼핑 흐름에 쉼표를 주고, ‘FOR GAMERS. BY GAMERS.’라는 레이저의 태도를 전달합니다.",
-          ],
-        },
-      },
-      {
-        src: "images/04-06.jpg",
-        caption: "PLAY YOUR STYLE — 스타일별 셋업 추천",
-        section: {
-          kicker: "CHAPTER 05 — PLAY YOUR STYLE",
-          title: "당신의 플레이에 맞춘 셋업",
-          paragraphs: [
             "FPS·몰입형·크리에이터, 플레이 스타일별로 어울리는 제품 조합을 추천합니다. 단품이 아니라 ‘셋업’ 단위로 보여줘 함께 살 이유를 만들고, 네온 그린 배경으로 페이지 중간의 분위기를 한 번 전환했습니다.",
           ],
         },
       },
       {
-        src: "images/04-07.jpg",
-        caption: "REACTION CHALLENGE — 반응속도 측정 미니 게임",
+        src: "images/04-g1.jpg",
+        caption: "PICK YOUR GEAR · REACTION CHALLENGE · 10 DAYS CHECK IN — 참여 장치 3종",
         section: {
-          kicker: "CHAPTER 06 — REACTION CHALLENGE",
-          title: "당신의 반응속도는 몇 ms?",
+          kicker: "CHAPTER 03 — ENGAGEMENT",
+          title: "투표 · 미니 게임 · 출석, 다시 오게 만드는 장치",
           paragraphs: [
+            "마우스·키보드·헤드셋 중 하나에 투표하는 첫 참여 섹션입니다. 선택지를 세 개로 좁히고 큰 제품 이미지와 라디오 버튼만 남겨, 스크롤을 멈추고 바로 누르게 만드는 데 집중했습니다.",
             "신호가 초록으로 켜지는 순간 클릭해 반응속도를 재는 미니 게임입니다. 게이머가 가장 자신 있어 하는 ‘반응속도’를 소재로 골라, 기록을 확인하고 다시 도전하게 만드는 재방문 장치로 설계했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/04-08.jpg",
-        caption: "10 DAYS CHECK IN — 10일 출석 체크",
-        section: {
-          kicker: "CHAPTER 07 — 10 DAYS CHECK IN",
-          title: "매일 만나는 페스타의 즐거움",
-          paragraphs: [
             "10일 동안 하루 한 번 출석하고 혜택을 채워가는 출석 체크입니다. 완료한 날은 스탬프, 오늘은 그린 하이라이트, 남은 날은 숫자로 구분해 진행 상황이 바로 보이게 했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/04-09.jpg",
-        caption: "FOOTER — 브랜드 마무리 영역",
-        section: {
-          kicker: "CHAPTER 08 — FOOTER",
-          title: "브랜드로 마무리",
-          paragraphs: [
-            "로고와 카테고리 메뉴, 이벤트 유의사항을 담아 페이지를 정리합니다. 긴 여정의 끝에서도 레이저 브랜드가 마지막으로 남도록 했습니다.",
           ],
         },
       },
@@ -547,6 +436,7 @@ const WORKS = [
           title: "컬러 · 타이포그래피 & 전체 페이지",
           paragraphs: [
             "블랙과 네온 그린을 기본으로 섹션마다 블랙·화이트·그린 배경을 번갈아 배치해 긴 세로 페이지에 리듬을 주었습니다. 제목은 각진 KBO 다이아고딕, 영문 라벨은 Rajdhani, 본문은 프리텐다드로 정리했습니다.",
+            "로고와 카테고리 메뉴, 이벤트 유의사항을 담아 페이지를 정리합니다. 긴 여정의 끝에서도 레이저 브랜드가 마지막으로 남도록 했습니다.",
           ],
         },
       },
@@ -659,8 +549,8 @@ const WORKS = [
         caption: "「내 학과는 어디?」 캐릭터 화면",
       },
       {
-        src: "images/03-05.png",
-        caption: "체험 부스 포스터 1",
+        src: "images/03-g1.jpg",
+        caption: "체험 부스 포스터 2종 — FIND 내게 맞는 세경고 학과 · FIND YOUR FIT",
         section: {
           kicker: "POSTER DESIGN",
           title: "콘텐츠 확장 · 앱에서 체험 부스로",
@@ -668,10 +558,6 @@ const WORKS = [
             "앱에서 스스로 질문에 답하는 경험과, 캐릭터의 설명을 들으며 학과별 배움을 알아보는 부스 콘텐츠를 함께 기획했습니다. 홍보 포스터 2종에는 캐릭터와 QR을 배치해 체험을 시작할 수 있는 접점을 마련했습니다.",
           ],
         },
-      },
-      {
-        src: "images/03-06.png",
-        caption: "체험 부스 포스터 2",
       },
     ],
     closingNotes: [
@@ -728,61 +614,6 @@ const WORKS = [
         caption: "달콤 바나나 상세페이지 키비주얼",
       },
       {
-        src: "images/07-02.jpg",
-        caption: "첫인상 — 키비주얼",
-        section: {
-          kicker: "CHAPTER 01 — 첫인상",
-          title: "1초 안에 ‘달콤한 바나나’",
-          paragraphs: [
-            "첫 화면에서는 바나나 한 송이를 가장 크게 두고, 파란 하늘과 노란 물결이 만나는 곡선으로 밝은 첫인상을 만들었습니다. 손글씨 ‘Banana!’와 ‘Sweet’, 그리고 ‘100% BANANA MOOD’로 제품보다 기분을 먼저 전달하려 했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/07-03.jpg",
-        caption: "신뢰 — 산지 직송과 맛있는 이유",
-        section: {
-          kicker: "CHAPTER 02 — 신뢰",
-          title: "왜 이 바나나를 믿어도 될까",
-          paragraphs: [
-            "신선함은 말보다 장면이 설득력 있다고 생각했습니다. 바나나 트럭 이미지로 산지 직송을 보여주고, ‘고산지 · 프리미엄 · 신선배송’을 버튼처럼 묶어 한눈에 읽히게 했습니다. 이어지는 ‘맛있는 이유’는 기후·선별·배송 세 근거를 같은 크기의 카드로 나란히 두고 색을 다르게 해 구분했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/07-04.jpg",
-        caption: "맛 — 후숙 단계와 식감",
-        section: {
-          kicker: "CHAPTER 03 — 맛",
-          title: "먹어보지 않아도 맛이 상상되게",
-          paragraphs: [
-            "가장 많이 받는 질문, ‘언제 먹어야 맛있나요?’에 답하는 구간입니다. 초록 → 노랑 → 갈색 반점의 후숙 3단계를 왼쪽에서 오른쪽으로 놓아 정보 그래픽처럼 읽히게 했습니다. 식감은 껍질 벗긴 바나나 위에 손그림 화살표와 짧은 말을 얹어 친근함을 더했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/07-05.jpg",
-        caption: "구매 — 활용법과 상품 옵션",
-        section: {
-          kicker: "CHAPTER 04 — 구매",
-          title: "망설임은 줄이고, 비교는 한눈에",
-          paragraphs: [
-            "요거트·스무디·디저트 활용법을 둥근 카드로 먼저 보여준 뒤, 바로 아래에 1kg·2kg·3kg 옵션을 배치했습니다. 옵션 카드는 모두 같은 구조로 맞추고 원가는 취소선, 할인율은 빨강, 최종가는 가장 크고 굵게 처리해 숫자만 훑어도 비교가 끝나게 했습니다.",
-          ],
-        },
-      },
-      {
-        src: "images/07-06.jpg",
-        caption: "구매 후 — 보관 안내와 고객센터",
-        section: {
-          kicker: "CHAPTER 05 — 구매 후",
-          title: "받은 다음까지 책임지는 마무리",
-          paragraphs: [
-            "실온·서늘한 곳·냉장 보관법을 아이콘으로 정리하고, ‘껍질이 검게 변해도 괜찮다’는 안내를 따로 강조했습니다. 구매 후 가장 많이 생길 문의를 페이지 안에서 미리 해결해 마지막 인상까지 신뢰로 끝나도록 했습니다.",
-          ],
-        },
-      },
-      {
         src: "images/07-07.jpg",
         caption: "달콤 바나나 상세페이지 전체 (849 × 11,022px 3분할)",
         section: {
@@ -790,6 +621,13 @@ const WORKS = [
           title: "블루 × 바나나 옐로우 · 전체 페이지 한눈에 보기",
           paragraphs: [
             "신뢰와 신선함의 블루, 달콤함의 바나나 옐로우를 메인으로 크림색을 쉼표처럼 끼워 리듬을 만들었습니다. 제목은 카페24 써라운드, 본문은 Pretendard, 숫자와 가격은 G마켓 산스로 역할을 나눴습니다. 849 × 11,022px 모바일 상세페이지를 세 구간으로 나눠 한눈에 볼 수 있게 정리했습니다.",
+          ],
+          bullets: [
+            "첫인상 — 바나나 한 송이를 가장 크게 두고, 파란 하늘과 노란 물결 곡선으로 밝은 첫인상",
+            "신뢰 — 바나나 트럭으로 산지 직송을 보여주고, 기후·선별·배송 세 근거를 같은 크기 카드로 정리",
+            "맛 — 초록 → 노랑 → 갈색 반점, 후숙 3단계를 정보 그래픽처럼 나란히 배치",
+            "구매 — 1kg·2kg·3kg 옵션 카드 구조 통일, 원가는 취소선 · 할인율은 빨강 · 최종가는 가장 크게",
+            "구매 후 — 실온·서늘한 곳·냉장 보관법을 아이콘으로, ‘껍질이 검게 변해도 괜찮다’ 안내로 문의를 미리 해결",
           ],
         },
       },
