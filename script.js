@@ -153,7 +153,7 @@ const WORKS = [
     cardBg: "#2D5BFF",
     cardBgEdge: "#1533A8",
     tint: [0.2, 0.38, 1],
-    desc: "매경 AI 공모전에 출품한 삼성증권 다이렉트 IRP 30초 광고로, 기획·카피·스토리보드부터 AI 영상 생성, 편집, 모션그래픽, 사운드 믹스까지 혼자 만들었습니다. 잔고도 경력도 0인 숫자 ‘0’ 캐릭터가 삼성증권 면접장에 들어서고, 마지막 질문인 수수료마저 ‘0입니다’라고 답하는 순간 ‘영입!’되는 이야기입니다. 약점처럼 보이던 0을 서비스의 가장 큰 장점으로 뒤집었습니다.",
+    desc: "삼성증권 다이렉트 IRP를 주제로 만든 30초 AI 광고로, 기획·카피·스토리보드부터 AI 영상 생성, 편집, 모션그래픽, 사운드 믹스까지 혼자 만들었습니다. 잔고도 경력도 0인 숫자 ‘0’ 캐릭터가 삼성증권 면접장에 들어서고, 마지막 질문인 수수료마저 ‘0입니다’라고 답하는 순간 ‘영입!’되는 이야기입니다. 약점처럼 보이던 0을 서비스의 가장 큰 장점으로 뒤집었습니다.",
     storySections: [
       {
         kicker: "CONCEPT",
@@ -261,7 +261,7 @@ const WORKS = [
     subtitle: "찾을 수 없음에서, 발견의 시작으로",
     year: "2026",
     category: "Branding & UI/UX",
-    role: "Personal 60% · Branding · UI/UX",
+    role: "Team · 기여도 60% · 기획 · 포스터 디자인 · 뉴스레터 전담 · Branding · UI/UX",
     tools: "Figma · Illustrator · Photoshop",
     duration: "",
     cursor: "pixel",
@@ -342,7 +342,7 @@ const WORKS = [
     cardBg: "#E9DFCE",
     cardBgEdge: "#CBBCA4",
     tint: [0.84, 0.74, 0.56],
-    desc: "스미다(SUMIDA)는 한국의 전통차를 간편하게 즐기는 고체차 브랜드의 패키지 디자인입니다(대한민국디자인전람회 · 우수디자인공모전). 전통차의 정갈한 분위기를 유지하면서, 일상에서 손쉽게 차를 즐기는 방식을 제안하고자 했습니다.",
+    desc: "스미다(SUMIDA)는 한국의 전통차를 간편하게 즐기는 고체차 브랜드의 패키지 디자인입니다. 전통차의 정갈한 분위기를 유지하면서, 일상에서 손쉽게 차를 즐기는 방식을 제안하고자 했습니다.",
     storySections: [
       {
         kicker: "DESIGN CHALLENGE",
@@ -514,7 +514,7 @@ const WORKS = [
     subtitle: "진로 탐색을 게임으로 시작하다",
     year: "2026",
     category: "Application & UI/UX",
-    role: "Personal 33% · Planning · UI/UX · Web",
+    role: "Team 6명 · 기여도 33% · 프로덕트 디자인 · 게임 기획 · 캐릭터 · 장면 제작",
     tools: "Figma · AI Art · Web",
     duration: "",
     cursor: "bubble",
