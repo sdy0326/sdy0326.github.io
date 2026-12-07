@@ -6,6 +6,7 @@ const WORKS = [
     no: "01",
     title: "전시 큐레이션 앱",
     titleEn: "FRAME",
+    cover: "images/cover-01.jpg",
     liveUrl: "https://smooth-feel-551462.framer.app/",
     subtitle: "흩어진 전시 정보와 관람 경험을, 나만의 취향으로",
     year: "2026",
@@ -256,6 +257,7 @@ const WORKS = [
     no: "03",
     title: "파주 지역 탐험 앱",
     titleEn: "PAJU404",
+    cover: "images/cover-03.jpg",
     subtitle: "찾을 수 없음에서, 발견의 시작으로",
     year: "2026",
     category: "Branding & UI/UX",
@@ -329,6 +331,7 @@ const WORKS = [
     no: "04",
     title: "스미다",
     titleEn: "SUMIDA",
+    cover: "images/cover-04.jpg",
     subtitle: "전통차를 오늘의 일상에 담다",
     year: "2026",
     category: "Package & Identity",
@@ -449,6 +452,7 @@ const WORKS = [
     no: "06",
     title: "띵디자인 홍보 영상",
     titleEn: "THINK DESIGN",
+    cover: "images/cover-06.jpg",
     subtitle: "“?”에서 “✓”까지, 36초",
     year: "2026",
     category: "Motion Graphics",
@@ -506,6 +510,7 @@ const WORKS = [
     no: "07",
     title: "천재교육 캡스톤 — 내 학과는 어디?",
     titleEn: "MY MAJOR",
+    cover: "images/cover-07.jpg",
     subtitle: "진로 탐색을 게임으로 시작하다",
     year: "2026",
     category: "Application & UI/UX",
@@ -640,6 +645,7 @@ const WORKS = [
     no: "09",
     title: "헌혈 포스터",
     titleEn: "BLOOD DONATION",
+    cover: "images/cover-09.jpg",
     subtitle: "삶을 잇는 세 가지 장면",
     year: "2026",
     category: "Poster & Campaign",
@@ -701,6 +707,7 @@ const WORKS = [
     no: "10",
     title: "세경고 지도",
     titleEn: "SEOKYUNG MAP",
+    cover: "images/cover-10.jpg",
     subtitle: "학교의 공간 정보를 읽기 쉬운 순서로",
     year: "2026",
     category: "Map & Information",
@@ -1336,7 +1343,16 @@ const WORKS = [
     return { src: "", caption: "", note: "", section: null, afterSection: null };
   }
 
+  // 목록(첫 화면 카드 · 메뉴 · INDEX · 이전/다음)에 쓰는 표지: work.cover가 있으면 그것, 없으면 첫 이미지
   function getLeadImageSrc(work) {
+    if (work && typeof work.cover === "string" && work.cover.trim()) {
+      return resolveAssetSrc(work.cover.trim());
+    }
+    return getHeroImageSrc(work);
+  }
+
+  // 상세 페이지 대표 이미지(첫 이미지)
+  function getHeroImageSrc(work) {
     if (!work || !Array.isArray(work.images) || work.images.length === 0) {
       return "";
     }
@@ -2158,8 +2174,8 @@ const WORKS = [
         window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
       if (!fallbackIsCoarse) {
-        // 화면에 보이는 영상 카드는 자동 재생 (마우스 호버 불필요)
-        if ("IntersectionObserver" in window) {
+        // 카드 영상 재생 없음 (정지 표지만)
+        if (false) {
           const fallbackIO = new IntersectionObserver(
             (entries) => {
               entries.forEach((en) => {
@@ -2663,6 +2679,33 @@ const WORKS = [
 
           return loadCachedImage(src).then((img) => {
             if (!img) {
+              markDone();
+              return;
+            }
+
+            if (work.cover) {
+              // 목록용 정사각 표지: 카드 전체를 채움 (center crop)
+              const nw0 = img.naturalWidth || 512;
+              const nh0 = img.naturalHeight || 512;
+              const side = Math.min(nw0, nh0);
+              atlasCtx.drawImage(
+                img,
+                (nw0 - side) / 2,
+                (nh0 - side) / 2,
+                side,
+                side,
+                cx,
+                ry,
+                512,
+                512
+              );
+              workArtworkMeta.set(formatNo(work.no), {
+                u0: 0,
+                v0: 0,
+                u1: 1,
+                v1: 1,
+              });
+              if (atlasReady) uploadAtlas();
               markDone();
               return;
             }
@@ -4000,34 +4043,6 @@ const WORKS = [
         vscrubThumb.style.transform = `translateY(${(frac * 159).toFixed(1)}px)`;
       }
 
-      // 카드 영상: 영상 작품 카드는 화면에 보이는 동안 무음 루프 재생 (모바일은 가운데 카드만)
-      {
-        const wantPlay = new Set();
-        if (
-          !reduced &&
-          !document.hidden &&
-          !isAnyOverlayOpen() &&
-          introSec >= 1.55 &&
-          atlasReady &&
-          currentViewMode === "strip"
-        ) {
-          if (isCoarse) {
-            const wi = wrapIdx(Math.round(pos / stride));
-            if (workHasCardVideo(wi)) wantPlay.add(wi);
-          } else {
-            const span = isVert ? H : W;
-            const kMin = Math.floor((0 - a0 + pos) / stride + 0.5) - 1;
-            const kMax = Math.floor((span - a0 + pos) / stride + 0.5) + 1;
-            for (let k = kMin; k <= kMax; k += 1) {
-              const wi = wrapIdx(k);
-              if (workHasCardVideo(wi)) wantPlay.add(wi);
-            }
-          }
-        }
-        syncCardVideos(wantPlay);
-        uploadCardVideoFrames(wantPlay);
-      }
-
       // WebGL draw
       if (gl && W > 0 && H > 0) {
         gl.viewport(0, 0, canvas.width, canvas.height);
@@ -4927,7 +4942,7 @@ const WORKS = [
           player.preload = "auto";
           player.setAttribute("playsinline", "");
 
-          const leadSrc = getLeadImageSrc(work);
+          const leadSrc = getHeroImageSrc(work);
           if (leadSrc) player.poster = leadSrc;
 
           const soundBtn = document.createElement("button");
@@ -5707,7 +5722,7 @@ const WORKS = [
 
         if (lastRect.width > 10 && lastRect.height > 10) {
           const cloneSrc =
-            getLeadImageSrc(work) ||
+            getHeroImageSrc(work) ||
             detailHeroImgEl.currentSrc ||
             detailHeroImgEl.src;
           const { backdrop, clone } = createFlipElements(
