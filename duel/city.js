@@ -361,6 +361,68 @@ export function buildWorld(scene, M, A, noise) {
     wreck('tank', 3, -1, .35, 7.2, 3.5, 1.9, 2.8); wreck('apc', -6.3, 71, 3.0, 6.6, 2.8, 2.3, 0);
   }
 
+  /* ---- two buildings you can walk into, one on each side of the avenue: three floors with windows to shoot from,
+     switchback stairs up to a roof behind a parapet. They replace the Blender buildings on those lots. ---- */
+  {
+    const T = .3, FH = 3.6, NF = 3, RY = FH * NF;
+    const desk = new THREE.MeshStandardMaterial({ color: 0x5e4630, roughness: .7 }), crate = new THREE.MeshStandardMaterial({ color: 0x4f5536, roughness: .8 });
+    const unsolid = b => { for (const L of [boxes, rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); } };
+    for (const [px, pz] of [[30, -45.7], [-29.5, 19.8]]) {
+      const b = SP.bld.find(b => px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && !b.ruin); if (!b) continue;
+      unsolid(b.box); b.open = 1; for (const [m, g] of b.geos || []) { const L = batches.get(m), i = L ? L.indexOf(g) : -1; if (i >= 0) L.splice(i, 1); }
+      const east = b.x0 > 0, fx = east ? b.x0 : b.x1, ix = east ? 1 : -1, D = b.x1 - b.x0, Wd = b.z1 - b.z0, z0 = b.z0, X = u => fx + ix * u;
+      const o0 = OFF; OFF = false;
+      // u: depth from the street front, v: across the lot; box in those terms, drawn and solid
+      const blk = (u0, u1, v0, v1, y0, y1, m, col = true, s = 2.6, kind = 'stone') => {
+        const xa = Math.min(X(u0), X(u1)), xb = Math.max(X(u0), X(u1)), za = z0 + Math.min(v0, v1), zb = z0 + Math.max(v0, v1);
+        if (xb - xa < .01 || zb - za < .01 || y1 - y0 < .01) return; put(wbox(xb - xa, y1 - y0, zb - za, s), m, (xa + xb) / 2, (y0 + y1) / 2, (za + zb) / 2);
+        if (col) solid(xa, za, xb, zb, y0 < .05 ? -1 : y0, y1, kind);
+      };
+      // a wall with openings: along 'v' at depth u, or along 'u' at side v; ops = [a0, a1, lo, hi] measured along the wall
+      const wall = (along, at, len, fy, h, ops, m) => {
+        const cuts = [0, len, ...ops.flatMap(o => [o[0], o[1]])].sort((a, b) => a - b);
+        for (let i = 0; i + 1 < cuts.length; i++) { const a = cuts[i], c = cuts[i + 1]; if (c - a < .01) continue; const mid = (a + c) / 2, op = ops.find(o => mid > o[0] && mid < o[1]);
+          const spans = op ? [[0, op[2]], [op[3], h]] : [[0, h]];
+          for (const [lo, hi] of spans) if (hi - lo > .01) along === 'v' ? blk(at, at + T, a, c, fy + lo, fy + hi, m) : blk(a, c, at, at + T, fy + lo, fy + hi, m); }
+      };
+      const winOps = (len, fy, doors = []) => { const n = Math.max(2, Math.round(len / 3.4)), bay = len / n, ops = [];
+        for (let i = 0; i < n; i++) { const c = (i + .5) * bay; if (c < .9 || c > len - .9) continue; const d = doors.find(q => Math.abs(q - c) < bay / 2); ops.push(d !== undefined ? [c - 1.1, c + 1.1, 0, 2.6] : [c - .8, c + .8, 1.0, 2.35]); } return ops; };
+      const F = M.plaster;
+      for (let f = 0; f < NF; f++) {
+        const fy = f * FH;
+        wall('v', 0, Wd, fy, FH, winOps(Wd, fy, f === 0 ? [Wd * .25, Wd * .75] : []), F);                // street front: two doors on the ground floor
+        wall('v', D - T, Wd, fy, FH, winOps(Wd, fy, f === 0 ? [Wd * .5] : []), F);                      // back: one door
+        wall('u', 0, D, fy, FH, winOps(D, fy), F); wall('u', Wd - T, D, fy, FH, winOps(D, fy), F);     // sides
+      }
+      for (const [along, at, len] of [['v', 0, Wd], ['v', D - T, Wd], ['u', 0, D], ['u', Wd - T, D]]) wall(along, at, len, RY, 1.05, [], F);   // roof parapet
+      // stairs: lane A (v 0.3-2.0) and lane B (v 2.2-3.9) along one side near the back; A goes up toward the street, B back again
+      const us = D - T - .5, run = 7.2, laneA = [T, T + 1.7], laneB = [T + 1.9, T + 3.6], hole = [us - run - .3, us + .2];
+      const flight = (lane, fy, up) => { for (let i = 0; i < 12; i++) { const ua = up ? us - (i + 1) * .6 : us - run + i * .6, ub = ua + .6; blk(ua, ub, lane[0], lane[1], fy, fy + .3 * (i + 1), M.plaster2, true, 2.6); } };
+      flight(laneA, 0, true); flight(laneB, FH, false); flight(laneA, FH * 2, true);
+      // floors (and the roof) with the stair holes cut out: floor 1 over lane A, floor 2 over lane B, roof over lane A
+      const slab = (y, ln) => { const ys = [y - .3, y]; const parts = [[T, hole[0], T, Wd - T], [hole[1], D - T, T, Wd - T], [hole[0], hole[1], ln[1], Wd - T], [hole[0], hole[1], T, ln[0]]];
+        for (const [u0, u1, v0, v1] of parts) blk(u0, u1, v0, v1, ys[0], ys[1], MT.conc, true, 3); };
+      slab(FH, laneA); slab(FH * 2, laneB); slab(RY, laneA);
+      blk(T, D - T, T, Wd - T, -.05, .02, MT.conc, false, 3);   // ground floor
+      // rails along the open stair holes
+      const rail = (y, ln, end) => { blk(hole[0], hole[1], ln[1], ln[1] + .12, y, y + 1, MT.dark, true, 2, 'metal'); if (end === 'front') blk(hole[0] - .12, hole[0], ln[0], ln[1], y, y + 1, MT.dark, true, 2, 'metal'); };
+      rail(FH, laneA, 'back'); rail(FH * 2, laneB, 'front'); rail(RY, laneA, 'back');
+      // inside: a partition with a doorway on the upper floors, desks and crates for cover, lights under each slab
+      for (let f = 0; f < NF; f++) {
+        const fy = f * FH, pu = D * .45;
+        if (f > 0) { const v0 = T + 4.2, gap = (v0 + Wd - T) / 2; blk(pu, pu + .2, v0, gap - .75, fy, fy + FH - .3, M.plaster2); blk(pu, pu + .2, gap + .75, Wd - T, fy, fy + FH - .3, M.plaster2); blk(pu, pu + .2, gap - .75, gap + .75, fy + 2.3, fy + FH - .3, M.plaster2); }
+        for (let k = 0; k < 4 + (rnd() * 3 | 0); k++) {
+          const u = 2 + rnd() * (D - 12), v = T + 4.6 + rnd() * (Wd - T - 6), big = rnd() < .5;
+          if (Math.abs(u - pu) < 1.6) continue;
+          if (big) blk(u, u + 1, v, v + 1, fy, fy + 1, crate, true, 1, 'wood'); else { blk(u, u + .8, v, v + 1.6, fy + .72, fy + .78, desk, true, 1, 'wood'); blk(u + .05, u + .75, v + .05, v + 1.55, fy, fy + .72, MT.dark, false); }
+        }
+        for (const [lu, lv] of [[D * .25, Wd * .6], [D * .65, Wd * .6], [D * .45, Wd * .3]]) blk(lu - .6, lu + .6, lv - .2, lv + .2, fy + FH - .36, fy + FH - .3, MT.lamp, false, 1);
+      }
+      SP.open = SP.open || []; SP.open.push([b.x0, b.z0, b.x1, b.z1]);
+      OFF = o0;
+    }
+  }
+
   /* ---- pedestrian bridge over the avenue (a vantage point) ---- */
   const BZ = -18, BY = 5.6; SP.bridge = { z: BZ, y: BY, half: AV + SW }; OFF = !VIS;
   put(wbox((AV + SW) * 2 - .4, .3, 3, 2), MT.conc, 0, BY - .15, BZ); solid(-(AV + SW) + .2, BZ - 1.5, AV + SW - .2, BZ + 1.5, BY - .3, BY, 'stone');
@@ -449,31 +511,45 @@ export function buildWorld(scene, M, A, noise) {
       if (kind === 'SEDAN' && !hulkProto) hulkProto = o.clone(true);
       const c = W.cars[i]; if (!c) continue; c.obj = o; o.userData.mats = []; o.traverse(m => { if (m.isMesh) o.userData.mats.push([m, m.material]); }); o.position.set(c.x, 0, c.z); o.rotation.set(0, c.yaw, 0); o.scale.set(1, 1, 1); scene.add(o);
     }
-    // small props a car can smash through: jersey barriers, sandbags, barbed wire and guardrails stay separate
-    // objects, each tied to the collision boxes it sits on, so the game can knock them over and clear the way
+    // props a car can smash through: jersey barriers, sandbags, barbed wire, guardrails, street and traffic lights, vending
+    // machines. Each is tied to the collision boxes / circles it stands on. Identical props are drawn as one InstancedMesh
+    // (few draw calls); a prop that gets hit is hidden there and its own copy is put in the scene to fly or topple.
     W.breaks = [];
     const flipUV = g => { if (flipped.has(g)) return; flipped.add(g); const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); };
+    const TALL = { light: 1, tl: 1 }, BOXT = { vend: 2.2 };
     const linkBreak = (obj, bb, kind) => {
-      const rec = { id: W.breaks.length, obj, kind, boxes: [], broken: 0, x: (bb.min.x + bb.max.x) / 2, z: (bb.min.z + bb.max.z) / 2 }, area = (bb.max.x - bb.min.x + .4) * (bb.max.z - bb.min.z + .4);
-      for (const b of boxes.slice()) if (b.t >= .3 && b.t < 1.6 && b.b < .2 && b.x0 < bb.max.x + .1 && b.x1 > bb.min.x - .1 && b.z0 < bb.max.z + .1 && b.z1 > bb.min.z - .1) {
+      const rec = { id: W.breaks.length, obj, kind, boxes: [], circles: [], broken: 0, x: (bb.min.x + bb.max.x) / 2, z: (bb.min.z + bb.max.z) / 2, pivot: new V3((bb.min.x + bb.max.x) / 2, bb.min.y, (bb.min.z + bb.max.z) / 2), slots: [] }, area = (bb.max.x - bb.min.x + .4) * (bb.max.z - bb.min.z + .4);
+      obj.userData.home = [obj.position.clone(), obj.quaternion.clone(), obj.scale.clone()];
+      if (TALL[kind]) { for (const c of circles) if (c.x > bb.min.x - .3 && c.x < bb.max.x + .3 && c.z > bb.min.z - .3 && c.z < bb.max.z + .3) { rec.circles.push(c); c.brk = rec; } for (const c of rayCyl) if (c.x > bb.min.x - .3 && c.x < bb.max.x + .3 && c.z > bb.min.z - .3 && c.z < bb.max.z + .3) rec.circles.push(c); }
+      else for (const b of boxes.slice()) if (b.t >= .3 && b.t < (BOXT[kind] || 1.6) && b.b < .2 && b.x0 < bb.max.x + .1 && b.x1 > bb.min.x - .1 && b.z0 < bb.max.z + .1 && b.z1 > bb.min.z - .1) {
         let bx = b;
         if ((b.x1 - b.x0) * (b.z1 - b.z0) >= area * 1.6 + .5) {   // one long box under a whole line of sandbags: give this piece its own box
-          if (kind === 'bar' || kind === 'rail') continue;
+          if (kind === 'bar' || kind === 'rail' || kind === 'vend') continue;
           bx = solid(Math.max(b.x0, bb.min.x - .05), Math.max(b.z0, bb.min.z - .05), Math.min(b.x1, bb.max.x + .05), Math.min(b.z1, bb.max.z + .05), b.b, b.t, b.m, rayBoxes.includes(b)); bigBoxes.add(b);
         }
         rec.boxes.push(bx); (bx.brk || (bx.brk = [])).push(rec);
       }
-      scene.add(obj); obj.userData.home = [obj.position.clone(), obj.quaternion.clone(), obj.scale.clone()];
-      if (!rec.boxes.length) { if (kind === 'wire') { rec.soft = true; W.breaks.push(rec); } return; }
-      W.breaks.push(rec);
+      if (!rec.boxes.length && !rec.circles.length) { if (kind === 'wire') rec.soft = true; else { scene.add(obj); return; } }
+      W.breaks.push(rec); return rec;
     };
-    const bigBoxes = new Set();
-    const brk = []; root.traverse(o => { if (/^(P_BAR|M_SANDS|M_WIRE)(?![A-Za-z])/.test(o.name) && !brk.some(q => { for (let p = o.parent; p; p = p.parent) if (p === q) return true; return false; })) brk.push(o); });
+    const bigBoxes = new Set(), inst = new Map();
+    const KIND = [[/^P_BAR(?![A-Za-z])/, 'bar'], [/^M_SANDS(?![A-Za-z])/, 'sand'], [/^M_WIRE(?![A-Za-z])/, 'wire'], [/^P_LIGHT(?![A-Za-z])/, 'light'], [/^P_TL(?![A-Za-z])/, 'tl'], [/^P_VEND(?![A-Za-z])/, 'vend']];
+    const kindOf = n => { for (const [re, k] of KIND) if (re.test(n)) return k; return null; };
+    const brk = []; root.traverse(o => { if (kindOf(o.name) && !brk.some(q => { for (let p = o.parent; p; p = p.parent) if (p === q) return true; return false; })) brk.push(o); });
     for (const o of brk) {
-      const bb = new THREE.Box3().setFromObject(o), mw = o.matrixWorld.clone(); o.removeFromParent(); mw.decompose(o.position, o.quaternion, o.scale);
+      const bb = new THREE.Box3().setFromObject(o), mw = o.matrixWorld.clone(); o.removeFromParent(); mw.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true);
       o.traverse(c => { if (c.isMesh) { flipUV(c.geometry); c.material = pickMat(c.material); c.castShadow = c.receiveShadow = true; } });
-      linkBreak(o, bb, o.name.startsWith('P_BAR') ? 'bar' : o.name.startsWith('M_SANDS') ? 'sand' : 'wire');
+      const rec = linkBreak(o, bb, kindOf(o.name)); if (!rec) continue;
+      o.traverse(c => { if (!c.isMesh) return; const k = c.geometry.uuid + '|' + c.material.uuid; if (!inst.has(k)) inst.set(k, { g: c.geometry, m: c.material, list: [] }); const e = inst.get(k); rec.slots.push([e, e.list.length]); e.list.push(c.matrixWorld.clone()); });
     }
+    for (const e of inst.values()) {
+      const im = new THREE.InstancedMesh(e.g, e.m, e.list.length); e.list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = e.list.length < 60; im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); e.im = im;
+    }
+    const Z = new THREE.Matrix4().makeScale(0, 0, 0);
+    W.propShow = (rec, loose) => {   // loose: hide the instanced copy and put the prop's own object in the scene (to animate); else back to the instances
+      for (const [e, i] of rec.slots) { e.im.setMatrixAt(i, loose ? Z : e.list[i]); e.im.instanceMatrix.needsUpdate = true; }
+      if (loose) { if (!rec.obj.parent) scene.add(rec.obj); } else { if (!rec.own) rec.obj.removeFromParent(); const h = rec.obj.userData.home; rec.obj.position.copy(h[0]); rec.obj.quaternion.copy(h[1]); rec.obj.scale.copy(h[2]); }
+    };
     for (const b of bigBoxes) for (const L of [boxes, rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); }
     // the guardrails come as one node: cut it into one piece per rail run
     const railNode = root.getObjectByName('PROP_rails');
@@ -488,8 +564,28 @@ export function buildWorld(scene, M, A, noise) {
       });
       railNode.removeFromParent();
       parts.forEach((list, k) => { if (!list.length) return; const grp = new THREE.Group(), bb = new THREE.Box3(); for (const [g, m] of list) { g.computeBoundingBox(); bb.union(g.boundingBox); }
-        const ctr = bb.getCenter(new V3()); ctr.y = 0; for (const [g, m] of list) { g.translate(-ctr.x, 0, -ctr.z); const ms = new THREE.Mesh(g, m); ms.castShadow = true; ms.receiveShadow = true; grp.add(ms); } grp.position.copy(ctr); linkBreak(grp, bb, 'rail'); });
+        const ctr = bb.getCenter(new V3()); ctr.y = 0; for (const [g, m] of list) { g.translate(-ctr.x, 0, -ctr.z); const ms = new THREE.Mesh(g, m); ms.castShadow = true; ms.receiveShadow = true; grp.add(ms); } grp.position.copy(ctr); scene.add(grp); const r = linkBreak(grp, bb, 'rail'); if (r) r.own = true; });
       for (const [g, m] of rest) { const ms = new THREE.Mesh(g, m); ms.receiveShadow = true; scene.add(ms); }
+    }
+    // the walk-in buildings replace the Blender ones on their lots: drop those walls, windows, balconies and signs
+    const OPEN = SP.open || [];
+    const inLot = (x, z, px, pz) => OPEN.some(r => x > r[0] - px && x < r[2] + px && z > r[1] - pz && z < r[3] + pz);
+    if (OPEN.length) {
+      const drop = [];
+      root.traverse(o => {
+        if (!o.isMesh) return; for (let p = o; p; p = p.parent) if (/^PREVIEW/.test(p.name)) return;
+        const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox.clone().applyMatrix4(o.matrixWorld), c = bb.getCenter(new V3()), sz = bb.getSize(new V3());
+        if (!OPEN.some(r => bb.max.x > r[0] - 2 && bb.min.x < r[2] + 2 && bb.max.z > r[1] - 2 && bb.min.z < r[3] + 2)) return;
+        if (Math.max(sz.x, sz.z) < 8) { if (inLot(c.x, c.z, 1.7, .3)) drop.push(o); return; }   // a window module, balcony or sign
+        // a building or street mesh: keep the triangles outside the lot (sidewalk, curb), drop what stands in front of the facade
+        const ng = g.index ? g.toNonIndexed() : g.clone(); ng.applyMatrix4(o.matrixWorld); const Pp = ng.attributes.position, keep = [];
+        for (let t = 0; t + 2 < Pp.count; t += 3) { const x = (Pp.getX(t) + Pp.getX(t + 1) + Pp.getX(t + 2)) / 3, y = (Pp.getY(t) + Pp.getY(t + 1) + Pp.getY(t + 2)) / 3, z = (Pp.getZ(t) + Pp.getZ(t + 1) + Pp.getZ(t + 2)) / 3;
+          if (inLot(x, z, .05, .05) || (y > .3 && inLot(x, z, 1.6, .05))) continue; keep.push(t); }
+        if (keep.length * 3 === Pp.count) return;
+        const sub = new THREE.BufferGeometry(); for (const [n, A] of Object.entries(ng.attributes)) { const arr = new Float32Array(keep.length * 3 * A.itemSize); keep.forEach((t, j) => { for (let v = 0; v < 3; v++) for (let q = 0; q < A.itemSize; q++) arr[(j * 3 + v) * A.itemSize + q] = A.array[(t + v) * A.itemSize + q]; }); sub.setAttribute(n, new THREE.BufferAttribute(arr, A.itemSize)); }
+        o.geometry = sub; o.matrixWorld.identity();
+      });
+      for (const o of drop) o.removeFromParent();
     }
     const groups = new Map();
     root.traverse(o => {

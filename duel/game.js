@@ -73,6 +73,8 @@ const vmSun = new THREE.DirectionalLight(new THREE.Color().setRGB(1, .7, .45), 2
 const M = makeMaterials(A.tx), ND = noiseData();
 try { A.q = (JSON.parse(localStorage.getItem('duel-field') || '{}') || {}).q || 'mid'; } catch (e) { A.q = 'mid'; }
 const world = buildWorld(scene, M, A, ND.noise);
+// the city never moves: skip recomputing its matrices every frame
+{ const carObjs = new Set(W.cars.map(c => c.obj)); for (const o of scene.children) if (o.isMesh && !carObjs.has(o)) { o.updateMatrix(); o.updateMatrixWorld(true); o.matrixAutoUpdate = false; } }
 world.water.material.normalMap = ND.waterNormal; world.water.material.normalScale.set(.25, .25);
 ND.waterNormal.repeat.set(60, 60); world.water.material.needsUpdate = true;
 
@@ -527,7 +529,7 @@ function placeDummies() {
 }
 
 /* ---------- vehicles: E to get in or out, W/S throttle and reverse, A/D steer, Space handbrake ---------- */
-const CARP = { acc: 8.5, brake: 18, max: 21, rev: 6, steer: .55, wb: 2.7 };
+const CARP = { acc: 13, brake: 20, max: 28, rev: 9, steer: .6, wb: 2.7 };
 
 const carFwd = c => tmp.set(-Math.sin(c.yaw), 0, -Math.cos(c.yaw));
 function placeCar(c) {
@@ -537,6 +539,23 @@ function placeCar(c) {
 }
 function setDriven() {}
 function nearCar() { let best = null, bd = 3.4; for (const c of W.cars) { if (!c.obj || c.driver || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
+/* ---------- riding along: E next to a car someone else is driving takes a free seat; you can shoot from it ---------- */
+const SEATS = [[-.4, .1], [.4, -.95], [-.4, -.95]];   // [right, forward] from the car centre: front passenger, then the back seats
+const seatPos = (c, k) => { const s = SEATS[k] || SEATS[0], ry = c.yaw; return [c.x + Math.cos(ry) * s[0] - Math.sin(ry) * s[1], c.z - Math.sin(ry) * s[0] - Math.cos(ry) * s[1]]; };
+function nearRide() { let best = null, bd = 3.4; for (const c of W.cars) { if (!c.obj || !c.driver || c.driver === 'me' || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
+function enterRide(c) {
+  const taken = new Set([...remotes.values()].filter(r => r.al && r.q && num(r.q.ps, -1) === c.i).map(r => num(r.q.se)));
+  const k = [0, 1, 2].find(i => !taken.has(i)); if (k === undefined) { feed('자리가 없어요', 'x'); return; }
+  me.ride = { c, seat: k }; ads = false; me.st = 1; me.vx = me.vz = 0; play('f_metalLatch', { vol: .6 }); feed('동승했어요 · 창밖으로 쏠 수 있어요 · E 내리기', 'k');
+}
+function exitRide() {
+  const r = me.ride; if (!r) return; me.ride = null; const c = r.c, sx = Math.cos(c.yaw) * (SEATS[r.seat][0] > 0 ? 1.6 : -1.6), sz = -Math.sin(c.yaw) * (SEATS[r.seat][0] > 0 ? 1.6 : -1.6);
+  me.x += sx; me.z += sz; me.st = 0; me.y = groundAt(me.x, me.z, 2); me.fallY = me.y; me.vy = 0; play('f_metalLatch', { vol: .5 });
+}
+function rideStep(dt) {
+  const c = me.ride.c; if (c.dead || !me.alive) { exitRide(); return; }
+  const [x, z] = seatPos(c, me.ride.seat); me.vx = (x - me.x) / Math.max(dt, .001); me.vz = (z - me.z) / Math.max(dt, .001); me.x = x; me.z = z; me.st = 1; keys.Space = false; me.sprint = false;
+}
 function enterCar(c) {
   me.car = c; c.driver = 'me'; c.v = 0; c.steer = 0; setDriven(c, true); ads = false; firing = false; me.st = 0; me.vx = me.vz = 0;
   me.yaw = c.yaw; me.pitch = -.15; play('f_metalLatch', { vol: .6 }); feed('차에 탔어요 · E 내리기', 'k');
@@ -552,21 +571,27 @@ function exitCar(dead) {
   me.y = groundAt(me.x, me.z, 2); me.fallY = me.y; me.vy = 0; me.st = 0; me.eye = EYE[0]; play('f_metalLatch', { vol: .5 });
 }
 /* ---------- props a car can smash through (barriers, sandbags, wire, guardrails) ---------- */
-const BRK = { bar: { min: 7, push: 3, up: 1.2, spin: 1.6, slow: .62, dmg: 14 }, sand: { min: 4, push: 4, up: 2, spin: 3, slow: .8, dmg: 5 }, wire: { min: 3, push: 3, up: 1.5, spin: 4, slow: .92, dmg: 0 }, rail: { min: 4, push: 7, up: 3, spin: 5, slow: .86, dmg: 3 } };
-const myBreaks = [], flying = [];
+const BRK = { light: { min: 5, topple: 1, slow: .8, dmg: 6 }, tl: { min: 5, topple: 1, slow: .8, dmg: 6 }, vend: { min: 5, push: 4, up: 1.5, spin: 2.5, slow: .75, dmg: 8 }, bar: { min: 6, push: 3, up: 1.2, spin: 1.6, slow: .7, dmg: 10 }, sand: { min: 4, push: 4, up: 2, spin: 3, slow: .8, dmg: 5 }, wire: { min: 3, push: 3, up: 1.5, spin: 4, slow: .92, dmg: 0 }, rail: { min: 4, push: 7, up: 3, spin: 5, slow: .86, dmg: 3 } };
+const myBreaks = [], flying = [], tmpQ = new THREE.Quaternion();
 const rmBox = b => { b._ray = W.rayBoxes.includes(b); for (const L of [W.boxes, W.rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); } };
 const addBox = b => { if (!W.boxes.includes(b)) W.boxes.push(b); if (b._ray && !W.rayBoxes.includes(b)) W.rayBoxes.push(b); };
 function breakProp(rec, dir, speed, net) {
   if (!rec || rec.broken) return; rec.broken = now(); rec.wall = net || Date.now(); if (!net) { myBreaks.push([rec.id, rec.wall]); if (myBreaks.length > 40) myBreaks.shift(); }
   for (const b of rec.boxes) rmBox(b);
+  for (const c of rec.circles) for (const L of [W.circles, W.rayCyl]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
+  if (W.propShow) W.propShow(rec, true);
   const K = BRK[rec.kind] || BRK.rail, sp = Math.min(Math.abs(speed || 8), 22), o = rec.obj, d = dir ? dir.clone().setY(0).normalize() : new THREE.Vector3(Math.random() - .5, 0, Math.random() - .5).normalize();
-  flying.push({ rec, v: d.multiplyScalar(K.push * sp / 10 + 1).setY(K.up * (.6 + Math.random() * .6) + sp * .08), w: new THREE.Vector3((Math.random() - .5) * K.spin, (Math.random() - .5) * K.spin, (Math.random() - .5) * K.spin), y0: o.userData.home[0].y, t: now() });
+  if (K.topple) flying.push({ rec, topple: new THREE.Vector3(d.z, 0, -d.x), a: 0, w: .6 + sp * .05, t: now() }); else flying.push({ rec, v: d.multiplyScalar(K.push * sp / 10 + 1).setY(K.up * (.6 + Math.random() * .6) + sp * .08), w: new THREE.Vector3((Math.random() - .5) * K.spin, (Math.random() - .5) * K.spin, (Math.random() - .5) * K.spin), y0: o.userData.home[0].y, t: now() });
   const P = new THREE.Vector3(rec.x, .6, rec.z), dc = Math.hypot(rec.x - cam.position.x, rec.z - cam.position.z);
   burst(P, rec.kind === 'bar' ? 10 : 7, rec.kind === 'sand' ? 0x8a7a5c : 0x8f8a82, 3, .6, 1.2); if (dc < 60) spawnDebris(P, rec.kind === 'bar' ? 10 : 6, d, 2);
   if (AC) { play(rec.kind === 'sand' ? R5('imp_dirt', 3) : R5('imp_metal', 3), { p: P, ref: 8, vol: 1, rate: rec.kind === 'bar' ? .6 : .9 }); play(rec.kind === 'bar' ? 'x_crash_big' : 'x_crash_small', { p: P, ref: 10, vol: rec.kind === 'wire' ? .4 : .8, jit: .1 }); }
 }
 function propsUpdate(dt) {
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i], o = f.rec.obj;
+    if (f.topple) {   // tall things fall over around their foot
+      if (f.a < 1.45) { f.w += 4.5 * Math.sin(f.a + .15) * dt; f.a = Math.min(1.45, f.a + f.w * dt); const h = o.userData.home, q = tmpQ.setFromAxisAngle(f.topple, f.a), pv = f.rec.pivot; o.quaternion.copy(q).multiply(h[1]); o.position.copy(h[0]).sub(pv).applyQuaternion(q).add(pv);
+        if (f.a >= 1.45) { play(R5('imp_metal', 3), { p: o.position, ref: 10, vol: 1, rate: .55 }); burst(tmp.set(f.rec.x + f.topple.z * -4, .3, f.rec.z + f.topple.x * 4), 8, 0x8f8a82, 2, .5, 1); } }
+      else flying.splice(i, 1); continue; }
     f.v.y -= 16 * dt; o.position.addScaledVector(f.v, dt); o.rotation.x += f.w.x * dt; o.rotation.y += f.w.y * dt; o.rotation.z += f.w.z * dt;
     const floor = groundAt(o.position.x, o.position.z, 1) - .05 + f.y0 * 0;
     if (o.position.y < floor) { o.position.y = floor; if (f.v.y < -2) { f.v.y *= -.25; f.v.x *= .5; f.v.z *= .5; f.w.multiplyScalar(.4); } else { if (f.rec.kind !== 'rail') o.rotation.x = Math.round(o.rotation.x / (Math.PI / 2)) * Math.PI / 2 * .9; flying.splice(i, 1); } }
@@ -575,7 +600,7 @@ function propsUpdate(dt) {
   if (!W.breaks) return; const T = now();
   for (const r of W.breaks) if (r.broken && T - r.broken > 90000 && !flying.some(f => f.rec === r)) {
     if (Math.hypot(me.x - r.x, me.z - r.z) < 4 || W.cars.some(c => Math.hypot(c.x - r.x, c.z - r.z) < 5) || [...remotes.values()].some(q => Math.hypot(q.x - r.x, q.z - r.z) < 4)) continue;
-    const h = r.obj.userData.home; r.obj.position.copy(h[0]); r.obj.quaternion.copy(h[1]); r.obj.scale.copy(h[2]); for (const b of r.boxes) addBox(b); r.broken = 0;
+    if (W.propShow) W.propShow(r, false); for (const b of r.boxes) addBox(b); for (const c of r.circles) { if (c.r < .3 && c.y1 === undefined) { if (!W.circles.includes(c)) W.circles.push(c); } else if (!W.rayCyl.includes(c)) W.rayCyl.push(c); } r.broken = 0;
   }
 }
 // keep the car off buildings, poles, other cars; three circles along its length
@@ -590,15 +615,16 @@ function carCollide(c) {
       if (d > 1e-4) { nx = dx / d; nz = dz / d; pen = R0 - d; } else { const p = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z], i = p.indexOf(Math.min(...p)); nx = [-1, 1, 0, 0][i]; nz = [0, 0, -1, 1][i]; pen = p[i] + R0; }
       x += nx * pen; z += nz * pen; px += nx * pen; pz += nz * pen; hit = Math.max(hit, Math.abs(c.v * (fx * nx + fz * nz)));
     }
-    for (const q of W.circles) { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz), m = R0 + q.r; if (d < m && d > 1e-4) { const pen = m - d; x += dx / d * pen; z += dz / d * pen; px += dx / d * pen; pz += dz / d * pen; hit = Math.max(hit, Math.abs(c.v * (fx * dx + fz * dz) / d)); } }
+    for (const q of W.circles) { const dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz), m = R0 + q.r; if (d < m && q.brk && Math.abs(c.v) > BRK[q.brk.kind].min) { const K = BRK[q.brk.kind]; breakProp(q.brk, new THREE.Vector3(fx * Math.sign(c.v), 0, fz * Math.sign(c.v)), c.v); c.v *= K.slow; me.cd[c.i] = Math.round((me.cd[c.i] || 0) + K.dmg); me.shake = Math.max(me.shake, .6); continue; } if (d < m && d > 1e-4) { const pen = m - d; x += dx / d * pen; z += dz / d * pen; px += dx / d * pen; pz += dz / d * pen; hit = Math.max(hit, Math.abs(c.v * (fx * dx + fz * dz) / d)); } }
   }
   if (W.breaks && Math.abs(c.v) > 3) for (const r of W.breaks) if (r.soft && !r.broken && Math.hypot(c.x - r.x, c.z - r.z) < c.L / 2 + .8) { breakProp(r, new THREE.Vector3(fx * Math.sign(c.v), 0, fz * Math.sign(c.v)), c.v); c.v *= BRK.wire.slow; }   // wire: nothing solid, it just tears
   c.x += px / 3; c.z += pz / 3;
   const Bd = W.bound; if (Bd) { c.x = clamp(c.x, Bd.x0 + 1, Bd.x1 - 1); c.z = clamp(c.z, Bd.z0 + 1, Bd.z1 - 1); }
   if (hit > 7) me.cd[c.i] = Math.round((me.cd[c.i] || 0) + (hit - 7) * 9);
   if (px || pz) c.scrapeT = now();
-  if (hit > 2.5) { if (!c.crashT || now() - c.crashT > 180) crashSound((hit - 2) / 12, 0); c.crashT = now(); c.v *= -.25; me.shake = Math.min(1.6, hit / 6); }
-  else if (px || pz) c.v *= .9;
+  if (hit > 6) { if (!c.crashT || now() - c.crashT > 180) crashSound((hit - 2) / 12, 0); c.crashT = now(); c.v *= -.2; me.shake = Math.min(1.6, hit / 6); }   // head-on: bounce
+  else if (hit > 2.5) { if (!c.crashT || now() - c.crashT > 300) crashSound((hit - 2) / 14, 0, .7); c.crashT = now(); c.v *= .8; me.shake = Math.min(.8, hit / 8); }   // glancing: scrape along
+  else if (px || pz) c.v *= .97;
 }
 let lastMouseT = 0;
 function carStep(dt, t) {
@@ -613,7 +639,7 @@ function carStep(dt, t) {
   const fw = carFwd(c); c.x += fw.x * c.v * dt; c.z += fw.z * c.v * dt; carCollide(c); placeCar(c);
   // running someone over
   if (Math.abs(c.v) > 5) for (const tg of targets()) {
-    if ((tg.rkT || 0) > t || tg.pr) continue; const dx = tg.x - c.x, dz = tg.z - c.z, along = dx * fw.x + dz * fw.z, side = Math.abs(dx * fw.z - dz * fw.x);
+    if ((tg.rkT || 0) > t || tg.pr || (tg.q && num(tg.q.ps, -1) === c.i)) continue;   // not my own passengers const dx = tg.x - c.x, dz = tg.z - c.z, along = dx * fw.x + dz * fw.z, side = Math.abs(dx * fw.z - dz * fw.x);
     if (Math.abs(along) < c.L / 2 + .4 && side < c.Wd / 2 + .45 && Math.abs((tg.y || 0) - me.y) < 1.5) {
       tg.rkT = t + 1000; const dmg = Math.min(100, Math.round(Math.abs(c.v) * 7)); play(SET.body, { vol: 1 }); hitFx((tg.hp || 100) - dmg <= 0 ? 'kill' : 'body', dmg); burst(tmp.set(tg.x, 1, tg.z), 10, 0x8a1c14, 3, .3, .5);
       if (tg.peer) { me.ht[tg.peer] = (me.ht[tg.peer] || 0) + dmg; feed(tg.name + ' 치었어요!', 'k'); }
@@ -1077,7 +1103,7 @@ function warSounds(t) {
 function sendState() {
   if (!Rm) return; const r2 = v => Math.round(v * 100) / 100, WP = WEAPONS[me.w];
   Rm.presence({ v: 1, n: myName, c: myColor, p: [r2(me.x), r2(me.y), r2(me.z)], r: [r2(me.yaw), r2(me.pitch)], hp: Math.round(me.hp), al: me.alive ? 1 : 0, d: me.d, kb: me.kb || '', k: me.k, sh: me.sh, sd: me.sd, ht: Object.entries(me.ht).slice(-16), rd: me.rd, w: me.w,
-    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-24), hm: raid.hm && raid.hm.c === raid.c ? raid.hm : 0 }).catch(() => {});
+    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-24), hm: raid.hm && raid.hm.c === raid.c ? raid.hm : 0 }).catch(() => {});
 }
 const gone = [0, 0];
 function teamScores() { const s = [gone[0], gone[1]]; if (me.tm >= 0) s[me.tm] += me.k; for (const r of remotes.values()) if (r.tm >= 0) s[r.tm] += r.k || 0; return s; }
@@ -1226,7 +1252,7 @@ function frame() {
   if (playing) {
     processRoom();
     const WP = WEAPONS[me.w];
-    if (!me.alive && me.car) exitCar(true);
+    if (!me.alive && me.car) exitCar(true); if (!me.alive && me.ride) me.ride = null;
     if (me.alive && me.car) carStep(dt, t);
     else if (me.alive) {
       const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), len = Math.hypot(f, s) || 1, shift = keys.ShiftLeft || keys.ShiftRight;
@@ -1235,7 +1261,7 @@ function frame() {
       let sp = (me.swim ? 2.0 : me.st === 2 ? .55 : me.st === 1 ? (ads ? 1.3 : 2.1) : me.sprint ? 7.4 : ads ? 1.95 : 4.9) * (me.w === 2 ? 1.1 : 1);
       if (me.wade) sp *= .6; if (me.stT > 0) sp *= .35; if (!f && !s) sp = 0;
       const sy = Math.sin(me.yaw), cy = Math.cos(me.yaw), tx = (-sy * f + cy * s) / len * sp, tz = (-cy * f - sy * s) / len * sp, a = Math.min(1, dt * (me.ground || me.swim ? 10 : 2.5));
-      me.vx += (tx - me.vx) * a; me.vz += (tz - me.vz) * a; me.x += me.vx * dt; me.z += me.vz * dt; collide();
+      if (me.ride) rideStep(dt); else { me.vx += (tx - me.vx) * a; me.vz += (tz - me.vz) * a; me.x += me.vx * dt; me.z += me.vz * dt; collide(); }
       let lad = false; for (const l of W.ladders) if (me.x > l.x0 && me.x < l.x1 && me.z > l.z0 && me.z < l.z1 && me.y > l.b && me.y < l.t) lad = true;
       if (lad && keys.KeyW) { me.vy = 4.2; me.fallY = me.y; if (me.st) me.st = 0; } else me.vy -= 19 * dt;
       if (keys.Space && me.ground && !me.swim) { if (me.st) setStance(0); else { me.vy = 6.9; me.ground = false; play(SET.cloth, { vol: .25 }); } keys.Space = false; }
@@ -1333,13 +1359,14 @@ function frame() {
     if (me.throwK > 0) { const k = 1 - me.throwK, up = Math.sin(Math.min(1, k * 2.2) * Math.PI); vm.position.y += up * .14 - (k > .45 ? (k - .45) * .5 : 0); vm.position.z += (k < .35 ? k * .4 : -.3 * Math.sin((k - .35) / .65 * Math.PI)); vm.rotation.x += k < .35 ? k * 1.2 : -Math.sin((k - .35) / .65 * Math.PI) * .8; }
     fpArgs.bolt = onBolt; fpArgs.rel = rp;
     vmRoot.visible = me.alive && !me.car && !(WP.scope && adsK > .8);
-    if (!me.car) { const nc = me.alive ? nearCar() : null; $('vhint').classList.toggle('hide', !nc); $('veh').classList.add('hide'); } else $('vhint').classList.add('hide');
+    if (!me.car) { const nc = me.alive && !me.ride ? nearCar() : null, nr = me.alive && !nc && !me.ride ? nearRide() : null; $('vhintt').textContent = me.ride ? '내리기' : nr ? '동승하기' : '차 타기'; $('vhint').classList.toggle('hide', !(nc || nr || me.ride)); $('veh').classList.add('hide'); } else $('vhint').classList.add('hide');
     carsUpdate(t, dt);
     for (const c of W.cars) if (c.driver && c.driver !== 'me' && c.tx !== undefined) { const k = Math.min(1, dt * 12); c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; let dy = c.tyaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * k; placeCar(c); }
     engines(t); warSounds(t); nadesUpdate(dt);
     for (const r of remotes.values()) {
       const k = Math.min(1, dt * 14), ox = r.x, oz = r.z; r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; r.z += (r.tz - r.z) * k;
       let dy = r.tyaw - r.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); r.yaw += dy * k;
+      if (r.q && num(r.q.ps, -1) >= 0 && W.cars[num(r.q.ps)] && !W.cars[num(r.q.ps)].dead) { const [sx, sz] = seatPos(W.cars[num(r.q.ps)], num(r.q.se)); r.x = sx; r.z = sz; r.y = 0; }
       const kv = Math.min(1, dt * 8); r.vx += ((r.x - ox) / dt - r.vx) * kv; r.vz += ((r.z - oz) / dt - r.vz) * kv; const spd = Math.hypot(r.vx, r.vz);
       // the opponent's scope throws a glint when it points at me
       r.glint = 0;
@@ -1419,7 +1446,7 @@ cv.addEventListener('mousedown', e => { if (!playing) return; if (!locked && !fr
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) ads = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { if (playing && me.alive && !me.car) { const dir = e.deltaY > 0 ? 1 : -1; let i = me.w; for (let k = 0; k < 4; k++) { i = (i + dir + 4) % 4; if (!(WEAPONS[i].throwable && me.ammos[i] <= 0)) break; } setWeapon(i); e.preventDefault(); } }, { passive: false });
-addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); } } if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
+addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.ride) exitRide(); else if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); else { const rc = nearRide(); if (rc) enterRide(rc); } } } if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') $('board').classList.add('hide'); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing = false; });
 
