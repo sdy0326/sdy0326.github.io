@@ -136,10 +136,10 @@ export const WEAPONS = [
     hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.7 }, hl: null, hl3: null, aim3: [.18, .02, -.36] },
   // supply-drop weapons: held like the pistol, no reload, gone when empty or when you die
   { id: 'minigun', name: '미니건', dmg: 13, head: 24, cool: .055, mag: 240, reload: 0, hip: .028, adsS: .018, move: .03, fov: 62, scope: false, kick: .006, auto: true, special: true, spin: .45,
-    vHip: [.15, -.2, -.42], vAds: [.07, -.15, -.38], muzzle: [0, .055, -.8], port: [.07, .03, -.08], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25],
+    vHip: [.17, -.23, -.5], vAds: [.1, -.19, -.46], muzzle: [0, .055, -.8], port: [.07, .03, -.08], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25],
     hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.9 }, hl: null, hl3: null, aim3: [.18, .06, -.42] },
   { id: 'flame', name: '화염방사기', dmg: 6, head: 6, cool: .06, mag: 200, reload: 0, hip: 0, adsS: 0, move: 0, fov: 70, scope: false, kick: 0, auto: true, special: true, flame: true, range: 9,
-    vHip: [.15, -.2, -.42], vAds: [.09, -.17, -.4], muzzle: [0, .045, -.72], port: [0, 0, 0], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25],
+    vHip: [.17, -.23, -.5], vAds: [.11, -.2, -.47], muzzle: [0, .045, -.72], port: [0, 0, 0], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25],
     hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.9 }, hl: null, hl3: null, aim3: [.18, .06, -.42] },
 ];
 let SPX = null;
@@ -149,7 +149,7 @@ function specialParts() {
   const olive = new THREE.MeshStandardMaterial({ color: 0x4b5332, roughness: .6, metalness: .15 }), red = new THREE.MeshStandardMaterial({ color: 0x8c1c14, roughness: .5, metalness: .3 });
   const body = new THREE.BoxGeometry(.1, .12, .36); body.translate(0, .02, .02);
   const grip = new THREE.BoxGeometry(.035, .11, .045); grip.rotateX(.25); grip.translate(.0, -.07, .15);
-  const handle = new THREE.TorusGeometry(.05, .009, 6, 12, Math.PI); handle.translate(0, .085, .02);
+  const handle = new THREE.TorusGeometry(.035, .007, 6, 12, Math.PI); handle.translate(0, .08, .06);
   const box = new THREE.BoxGeometry(.07, .1, .12); box.translate(.085, -.01, .03);
   // six barrels around one axis (spun as a group), clamped by two rings
   const bar = new THREE.CylinderGeometry(.009, .009, .62, 6); bar.rotateX(Math.PI / 2); bar.translate(0, 0, -.47);
