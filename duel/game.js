@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12102221';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12102221';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12102226';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12102226';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -427,7 +427,7 @@ function drive(av, o, dt, t) {
   const dist = Math.hypot(o.x - cam.position.x, o.z - cam.position.z);
   u.tag.visible = o.al && (o.mate || dist < 18 || ((o.st || 0) === 0 && dist < 70)); u.tag.position.y = [2.2, 1.65, .9][o.st || 0];
   _st.vx = c * o.vx - s * o.vz; _st.vz = s * o.vx + c * o.vz; _st.st = o.st || 0; _st.air = !!o.air; _st.sprint = !!o.sprint; _st.pitch = o.pitch || 0; _st.rel = o.rel ?? -1;
-  _st.hit = (t - (o.hitT || -1e9)) / 1000; _st.dead = o.al ? null : { k: o.dk || 'd_f', t: (t - (o.dieT || 0)) / 1000 }; _st.glint = o.glint || 0; _st.swim = !!o.swim;
+  _st.hit = (t - (o.hitT || -1e9)) / 1000; _st.dead = o.al ? null : { k: o.dk || 'd_f', t: (t - (o.dieT || 0)) / 1000 }; _st.glint = o.glint || 0; _st.swim = !!o.swim; _st.vault = o.vault || 0;
   u.update(dt, _st);
   u.patch.at.set(o.x, o.y, o.z); u.patch.mesh.visible = av.visible && dist > 11;
 }
@@ -1210,7 +1210,7 @@ function sendState() {
   if (!Rm) return; const r2 = v => Math.round(v * 100) / 100, WP = WEAPONS[me.w];
   // the room keeps at most 4 KiB of presence per player and silently refuses more (then nobody sees you): keep it small
   const P = { v: 1, n: myName, c: myColor, p: [r2(me.x), r2(me.y), r2(me.z)], r: [r2(me.yaw), r2(me.pitch)], hp: Math.round(me.hp), al: me.alive ? 1 : 0, d: me.d, kb: me.kb || '', k: me.k, sh: me.sh, sd: me.sd, ht: Object.entries(me.ht).slice(-16), rd: me.rd, w: me.w,
-    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, pg: me.pg && Date.now() - me.pg[5] < 6000 ? [...me.pg.slice(0, 5), Math.round((Date.now() - me.pg[5]) / 1000)] : 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK).slice(-8).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-12).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]) };
+    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, vt: me.vault ? Math.round(Math.min(1, me.vault.t / me.vault.dur) * 100) : 0, pg: me.pg && Date.now() - me.pg[5] < 6000 ? [...me.pg.slice(0, 5), Math.round((Date.now() - me.pg[5]) / 1000)] : 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK).slice(-8).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-12).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]) };
   let js = JSON.stringify(P);
   for (const [k, n] of [['bk', 4], ['hl', 3], ['ht', 8], ['cm', 3], ['gr', 2], ['cd', 6], ['ht', 3], ['bk', 0], ['hl', 0]]) { if (js.length < 3500) break; if (Array.isArray(P[k])) { P[k] = P[k].slice(-n); js = JSON.stringify(P); } }
   Rm.presence(P).catch(e => { if (!sendState.warned) { sendState.warned = true; console.warn('presence refused', js.length, e && e.message); } });
@@ -1254,6 +1254,7 @@ function processRoom() {
     if (Array.isArray(q.pg) && mate(r) && (num(q.pg[5]) > 1e11 ? Date.now() - num(q.pg[5]) : num(q.pg[5]) * 1000) < 6000) addPing(p.peer + ':' + num(q.pg[0]), num(q.pg[1]), num(q.pg[2]), num(q.pg[3]), num(q.pg[4]), name);
     const hn = num(q.hn); if (r.lastHn === undefined) r.lastHn = hn; else if (hn > r.lastHn) { r.lastHn = hn; horn(r.x, r.z); }
     if (num(q.ad) && num(q.ad) === drop.c && !drop.claimed && drop.landed) { drop.claimed = true; feed(name + '님이 보급품(' + drop.prize.name + ')을 챙겼어요', 'x'); }
+    r.vault = num(q.vt) / 100;
     r.al = al; r.k = num(q.k); r.w = clamp(num(q.w) | 0, 0, WEAPONS.length - 1); r.av.userData.setWeapon(r.w);
     const ml = num(q.ml); if (r.lastMl === undefined) r.lastMl = ml; else if (ml > r.lastMl) { r.lastMl = ml; noiseHit(.2 * clamp(1 - Math.hypot(r.x - me.x, r.z - me.z) / 25, 0, 1), 1400, .16, panOf(r.x, r.z), 'bandpass'); }
     if (Array.isArray(q.gr)) { const ids = q.gr.map(e => Array.isArray(e) ? num(e[0]) : 0), mx = Math.max(0, ...ids);
@@ -1485,7 +1486,7 @@ function frame() {
     // reload: rifle turns its loading port up toward the left hand, pistol tips up to drop the magazine
     const rz = me.w ? rl * .6 : rl * .45, rx = me.w ? rl * .25 : rl * .2;
     vm.position.set(lerp(WP.vHip[0], WP.vAds[0], adsK) + bx + VS.lx.x + sway.x * .5 - sprint * .05 - rl * (me.w ? .02 : .04),
-      lerp(WP.vHip[1], WP.vAds[1], adsK) + by + VS.ly.x + Math.sin(ts * 1.6) * .0022 * br - rl * .04 - me.swap * .25 + VS.land.x * .05 - low * .22 - crawl * .05 * Math.abs(Math.sin(me.bob * 2)),
+      lerp(WP.vHip[1], WP.vAds[1], adsK) + by + VS.ly.x + Math.sin(ts * 1.6) * .0022 * br - rl * .04 - me.swap * .25 - (me.vault ? me.vault.dip * .22 : 0) + VS.land.x * .05 - low * .22 - crawl * .05 * Math.abs(Math.sin(me.bob * 2)),
       lerp(WP.vHip[2], WP.vAds[2], adsK) + VS.kz.x * .05 + sprint * .03);
     vm.rotation.set(rx + VS.kp.x * .06 + Math.sin(ts * 1.1) * .004 * br - me.swap * .6 - sprint * .25 - low * .6 + VS.ly.x * 1.2 + VS.land.x * .08,
       rl * .15 + sprint * .75 + VS.lx.x * 1.5, VS.roll.x - rz - bolt * .12 - sprint * .35 - bx * 2);
@@ -1647,7 +1648,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12102221').then(m => {
+import('./net.js?v=12102226').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };

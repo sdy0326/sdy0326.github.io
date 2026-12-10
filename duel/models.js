@@ -396,6 +396,11 @@ export function makeSoldier(color, A) {
     const aimOn = !dead && !s.sprint && !relOn && !s.swim;
     wAim += ((aimOn ? 1 : 0) - wAim) * Math.min(1, dt * 9);
     if (!dead) { const pk = s.pitch * (s.st === 2 ? .22 : .33) * (1 - .6 * (s.sprint ? 1 : 0)); _t.copy(X).applyQuaternion(_qa); for (const b of spine) rotWorld(b, _q.setFromAxisAngle(_t, pk)); }
+    // vaulting: chest drops forward, knees tuck up, the left hand reaches down for the top of the obstacle
+    if (!dead && s.vault > 0) { const v = Math.sin(Math.min(1, s.vault) * Math.PI); _t.copy(X).applyQuaternion(_qa);
+      for (const b of spine) rotWorld(b, _q.setFromAxisAngle(_t, -.22 * v));
+      legs.forEach(([up, low], i) => { rotWorld(up, _q.setFromAxisAngle(_t, (1.25 + i * .25) * v)); rotWorld(low, _q.setFromAxisAngle(_t, -(1.5 + i * .3) * v)); });
+      rotWorld(arms[0][0], _q.setFromAxisAngle(_t, .9 * v)); rotWorld(arms[0][1], _q.setFromAxisAngle(_t, .3 * v)); }
     // the gun: carried by the right hand as the clip moves it, or held on the line of sight while aiming
     const gun = guns[cur], u = gun.userData, off = offs[cur];
     B.R.hand.getWorldPosition(_gp); B.R.hand.getWorldQuaternion(_hq);
