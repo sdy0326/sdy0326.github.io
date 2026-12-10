@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12102203';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12102203';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12102221';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12102221';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -270,9 +270,37 @@ function tone(fr, dur, vol, type = 'sine', to = 0, pan = 0, delay = 0) {
 }
 // a gunshot heard from somewhere: close crack fades into the rolling far version with distance
 function shotAt(w, p, vol = 1) {
+  if (w === 4) { mgShot(p, vol); return; }
   const d = Math.hypot(p.x - cam.position.x, p.z - cam.position.z), far = clamp((d - 70) / 160, 0, 1);
   play(SET[w ? 'pistol' : 'rifle'], { p, ref: w ? 22 : 40, sos: true, vol: vol * (1 - far * .85) });
   if (d > 50) play(w ? 'pistol_far' : 'rifle_far', { p, ref: 220, sos: true, vol: vol * (.25 + far * .9), jit: .04 });
+}
+// minigun round: a hard, short crack (no long sniper tail) layered with a low thump, so 18 a second blur into a "brrrt"
+function mgShot(p, vol = 1) {
+  if (!AC) return; const d = p ? Math.hypot(p.x - cam.position.x, p.z - cam.position.z) : 0, v = vol * clamp(1 - d / 220, .05, 1), pan = p ? panOf(p.x, p.z) : 0, dl = p ? d / 343 : 0;
+  noiseHit(.42 * v, 2600 - Math.min(1800, d * 12), .05, pan, 'bandpass', dl); noiseHit(.3 * v, 380, .07, pan, 'lowpass', dl); tone(118 + Math.random() * 14, .05, .14 * v, 'square', 70, pan, dl);
+  play(SET.pistol, { p, ref: 22, sos: !!p, vol: .22 * vol, rate: 1.7, jit: .08 });
+}
+// the spin motor: a whine that climbs while the barrels wind up, plus a mechanical rattle while they turn
+let mgMotor = null;
+function mgMotorUpdate() {
+  if (!AC) return; const k = me.w === 4 && me.alive ? (me.spinK || 0) : 0;
+  if (!mgMotor && k > .02) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1400; g.gain.value = 0;
+    o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); mgMotor = { o, o2, g }; }
+  if (mgMotor) { const t0 = AC.currentTime; mgMotor.o.frequency.setTargetAtTime(70 + k * 230, t0, .05); mgMotor.o2.frequency.setTargetAtTime(35 + k * 115, t0, .05); mgMotor.g.gain.setTargetAtTime(k * .05, t0, .06);
+    if (k <= .02 && me.w !== 4) { mgMotor.g.gain.setTargetAtTime(0, t0, .1); const m = mgMotor; mgMotor = null; setTimeout(() => { try { m.o.stop(); m.o2.stop(); } catch (e) {} }, 600); } }
+}
+// flamethrower: a pressurised roar (filtered noise) with a soft 'fwoomp' when it lights and a puff when it stops
+let flRoar = null, flOn = false;
+function flameRoar(on, vol = 1, pan = 0) {
+  if (!AC) return;
+  if (!flRoar) { const n = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .03; d[i] = b * 6 + (Math.random() * 2 - 1) * .25; }
+    const src = AC.createBufferSource(); src.buffer = n; src.loop = true; const bp = AC.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 900; const g = AC.createGain(); g.gain.value = 0;
+    const pn = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain(); src.connect(bp).connect(g).connect(pn).connect(master); src.start(); flRoar = { bp, g, pn }; }
+  const t0 = AC.currentTime;
+  if (on && !flOn) { noiseHit(.5 * vol, 260, .35, pan); tone(70, .3, .12 * vol, 'sine', 40, pan); }
+  if (!on && flOn) noiseHit(.22 * vol, 500, .2, pan);
+  flOn = on; flRoar.g.gain.setTargetAtTime(on ? .55 * vol : 0, t0, on ? .04 : .12); flRoar.bp.frequency.setTargetAtTime(on ? 900 + Math.random() * 500 : 600, t0, .05); if (flRoar.pn.pan) flRoar.pn.pan.setTargetAtTime(pan, t0, .1);
 }
 function boltAt(p, own) { const o = own ? { vol: .55 } : { p, ref: 4, sos: true, vol: .8 }; play('bolt0', { ...o, delay: .33 }); play('bolt1', { ...o, delay: .78 }); }
 function reloadAt(w, p, own) {
@@ -316,7 +344,7 @@ function respawn() {
   if (me.car) exitCar(true);
   $('kcam').classList.add('hide'); me.killer = null;
   const s = pickSpawn(); me.x = s[0]; me.z = s[1]; me.y = groundAt(me.x, me.z, 99); me.vx = me.vz = me.vy = 0; me.hp = 100; me.alive = true; me.ammos = WEAPONS.map(W => W.special ? 0 : W.mag); me.armor = 0; me.ammo = me.ammos[me.w]; me.swing = 0; me.throwK = 0; me.reload = 0; me.cool = 0; me.kb = null;
-  me.st = 0; me.eye = EYE[0]; me.prot = 2.5; me.rage = 0; me.breath = 4; me.tired = 0; me.fallY = me.y; if (meAv) { meAv.visible = false; meAv.userData.patch.mesh.visible = false; }
+  me.st = 0; me.eye = EYE[0]; me.prot = 2.5; me.vault = null; me.rage = 0; me.breath = 4; me.tired = 0; me.fallY = me.y; if (meAv) { meAv.visible = false; meAv.userData.patch.mesh.visible = false; }
   me.yaw = Math.atan2(me.x - W.village[0], me.z - W.village[1]); me.pitch = 0; msg(''); $('vig').style.opacity = 0;
 }
 
@@ -333,6 +361,43 @@ function collide() {
     if (i == 0) me.x = b.x0 - R0; else if (i == 1) me.x = b.x1 + R0; else if (i == 2) me.z = b.z0 - R0; else me.z = b.z1 + R0;
   }
   const Bd = W.bound || { x0: -HALF + 20, x1: HALF - 20, z0: -HALF + 20, z1: HALF - 20 }; me.x = clamp(me.x, Bd.x0, Bd.x1); me.z = clamp(me.z, Bd.z0, Bd.z1);
+}
+/* ---------- parkour: Space in front of something waist-to-chest high vaults over it (railings, barriers, window sills,
+   car bonnets); something up to ~2 m with room on top is climbed onto ---------- */
+const _vt = [], _vt2 = [];
+const roomAt = (x, z, y0, y1) => !W.near(x - .3, z - .3, x + .3, z + .3, false, _vt2).some(b => x + .3 > b.x0 && x - .3 < b.x1 && z + .3 > b.z0 && z - .3 < b.z1 && b.t > y0 + .05 && b.b < y1) && !W.circles.some(c => Math.hypot(c.x - x, c.z - z) < c.r + .3);
+function tryVault() {
+  const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), feet = me.y; let ob = null, d0 = 0;
+  for (const d of [.4, .65, .9]) { const px = me.x + fx * d, pz = me.z + fz * d;
+    for (const b of W.near(px - .05, pz - .05, px + .05, pz + .05, false, _vt)) if (px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && b.b < feet + .4 && b.t > feet + .35 && b.t < feet + 2.05 && (!ob || b.t > ob.t)) ob = b;
+    if (ob) { d0 = d; break; } }
+  if (!ob) return false;
+  const top = ob.t, climb = top - feet;
+  // how deep is it? walk along the top until the surface drops away
+  let depth = 0; for (let d = d0; d < d0 + 3.2; d += .12) { const px = me.x + fx * d, pz = me.z + fz * d; if (groundAt(px, pz, top + .05) < top - .2) { depth = d - d0; break; } }
+  let tx, tz, ty, over = false;
+  if (climb <= 1.4 && depth > 0 && depth < 1.9) {   // over it, landing on the far side
+    tx = me.x + fx * (d0 + depth + .55); tz = me.z + fz * (d0 + depth + .55); ty = groundAt(tx, tz, top + .3); over = true;
+    if (!roomAt(tx, tz, ty, ty + 1.5) || !roomAt(me.x + fx * (d0 + depth / 2), me.z + fz * (d0 + depth / 2), top, top + 1.05)) over = false;
+  }
+  if (!over) {   // onto it
+    tx = me.x + fx * (d0 + .5); tz = me.z + fz * (d0 + .5); ty = groundAt(tx, tz, top + .1);
+    if (Math.abs(ty - top) > .15 || !roomAt(tx, tz, top, top + 1.65)) return false;
+  }
+  const dur = over ? .42 + Math.min(.25, depth * .12) : .5 + climb * .12;
+  me.vault = { t: 0, dur, x0: me.x, y0: me.y, z0: me.z, x1: tx, y1: ty, z1: tz, peak: top + (over ? .25 : .1), over };
+  me.vx = me.vz = me.vy = 0; me.ground = false; ads = false; play(SET.cloth, { vol: .45 }); play('f_cloth3', { vol: .35, delay: .12 }); if (climb > 1) play(R5('imp_body', 3), { vol: .25, rate: 1.4 });
+  return true;
+}
+function vaultStep(dt) {
+  const v = me.vault; v.t += dt; const k = Math.min(1, v.t / v.dur), e = k * k * (3 - 2 * k);
+  // up first, then across: hands on the top, body swings over
+  const up = Math.min(1, k / .45), ue = 1 - (1 - up) * (1 - up);
+  me.x = v.x0 + (v.x1 - v.x0) * e; me.z = v.z0 + (v.z1 - v.z0) * e;
+  me.y = v.over ? (k < .55 ? v.y0 + (v.peak - v.y0) * ue : v.peak + (v.y1 - v.peak) * ((k - .55) / .45) ** 2) : v.y0 + (v.y1 - v.y0) * ue;
+  me.vault.dip = Math.sin(k * Math.PI);   // the camera tips forward a little through the move
+  me.fallY = me.y; me.ground = false;
+  if (k >= 1) { me.y = v.y1; me.vault = null; me.ground = true; me.vy = 0; me.fallY = me.y; step(surfaceAt(me.x, me.y, me.z), null, .3, .9); }
 }
 function setStance(k) {
   if (!me.alive || me.swim || roundOver) return; if (k === me.st) k = 0;
@@ -402,7 +467,7 @@ function fire() {
   setTimeout(() => { flash.visible = false; if (flashL.distance === 18) flashL.intensity = 0; }, 45);
   const eject = () => { const sh = shells[si++ % shells.length]; vmToWorld(gun.userData.port.getWorldPosition(sh.m.position)); sh.m.visible = true; sh.life = 2.2;
     sh.v.set(Math.cos(me.yaw) * 2.5, 2.2 + Math.random(), -Math.sin(me.yaw) * 2.5).addScaledVector(tmp.set(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), .5); };
-  if (W.spin) play(SET.pistol, { vol: .55, rate: 1.25, jit: .1 }); else play(SET[me.w ? 'pistol' : 'rifle'], { vol: me.w ? .8 : 1, jit: .06 }); me.cyc = 1;
+  if (W.spin) mgShot(null); else play(SET[me.w ? 'pistol' : 'rifle'], { vol: me.w ? .8 : 1, jit: .06 }); me.cyc = 1;
   if (me.w === 0) { if (me.ammo > 0) { boltAt(null, true); setTimeout(eject, 420); } } else eject();
   if (me.ammo <= 0) { if (W.special) specialEmpty(); else setTimeout(startReload, me.w ? 150 : 350); }
 }
@@ -435,7 +500,7 @@ function flameUpdate(dt) {
   // the roar of fire: mine, or the nearest burning thrower
   let vol = 0, pan = 0; if (me.fl && now() - me.fl < 150) vol = .9;
   for (const r of remotes.values()) if (r.flT && now() - r.flT < 200) { const d = Math.hypot(r.x - me.x, r.z - me.z), v = clamp(1 - d / 40, 0, 1) * .9; if (v > vol) { vol = v; pan = panOf(r.x, r.z); } }
-  if (vol > 0 && !flameV) flameV = voice('x_fire_loop'); if (flameV) flameV.set(vol * 1.4, pan, 6000 + vol * 12000);
+  if (vol > 0 && !flameV) flameV = voice('x_fire_loop'); if (flameV) flameV.set(vol * .6, pan, 6000 + vol * 12000); if ((vol > 0) !== flOn || now() - (flameRoar.t || 0) > 120) { flameRoar.t = now(); flameRoar(vol > 0, Math.max(vol, .2), pan); } if (now() - (mgMotorUpdate.t || 0) > 50) { mgMotorUpdate.t = now(); mgMotorUpdate(); }
 }
 function fireFlame() {
   const W = WEAPONS[me.w]; me.cool = W.cool; me.ammo--; me.fl = now(); me.prot = 0;
@@ -567,8 +632,8 @@ function placeCar(c) {
 function setDriven() {}
 function nearCar() { let best = null, bd = 3.4; for (const c of W.cars) { if (!c.obj || c.driver || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
 /* ---------- riding along: E next to a car someone else is driving takes a free seat; you can shoot from it ---------- */
-const SEATS = [[-1.08, .05], [1.08, -1.0], [-1.08, -1.0]];   // [right, forward] from the car centre: leaning out of the front passenger window, then the back windows
-const seatPos = (c, k) => { const s = SEATS[k] || SEATS[0], ry = c.yaw; return [c.x + Math.cos(ry) * s[0] - Math.sin(ry) * s[1], c.z - Math.sin(ry) * s[0] - Math.cos(ry) * s[1]]; };
+const SEATS = [[-1.0, .05], [1.0, -1.0], [-1.0, -1.0]];   // [right, forward] from the car centre: your view pokes out of the front passenger window, or a back window
+const seatPos = (c, k, lat = 1) => { const s = SEATS[k] || SEATS[0], ry = c.yaw; return [c.x + Math.cos(ry) * s[0] * lat - Math.sin(ry) * s[1], c.z - Math.sin(ry) * s[0] * lat - Math.cos(ry) * s[1]]; };
 function nearRide(any) { let best = null, bd = 3.8; for (const c of W.cars) { if (!c.obj || (!any && !c.driver) || c.driver === 'me' || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
 function enterRide(c) {
   const taken = new Set([...remotes.values()].filter(r => r.al && r.q && num(r.q.ps, -1) === c.i).map(r => num(r.q.se)));
@@ -924,7 +989,8 @@ function raidPlan(c) {
   const a = rnd() * Math.PI * 2, dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), Bd = W.bound;
   const C = new THREE.Vector3(Bd.x0 * .55 + (Bd.x1 - Bd.x0) * .55 * rnd(), 0, Bd.z0 * .6 + (Bd.z1 - Bd.z0) * .6 * rnd()), side = new THREE.Vector3(-dir.z, 0, dir.x);
   const targets = []; for (let k = 0; k < RAID.n; k++) { const s0 = (k - (RAID.n - 1) / 2) * 16, P = C.clone().addScaledVector(dir, s0).addScaledVector(side, (rnd() - .5) * 14); P.x = clamp(P.x, Bd.x0, Bd.x1); P.z = clamp(P.z, Bd.z0, Bd.z1); P.y = 0;
-    for (const b of [...W.boxes, ...(W.spec.open || []).map(r => ({ x0: r[0], z0: r[1], x1: r[2], z1: r[3], t: 9 }))]) if (b.t > 2.5 && P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1) { /* walk-in buildings count as buildings too */ const e = [P.x - b.x0, b.x1 - P.x, P.z - b.z0, b.z1 - P.z], j = e.indexOf(Math.min(...e)); if (j === 0) P.x = b.x0 - 1.5; else if (j === 1) P.x = b.x1 + 1.5; else if (j === 2) P.z = b.z0 - 1.5; else P.z = b.z1 + 1.5; }   // into the street, not inside a building
+    const lot = (W.spec.open || []).find(r => P.x > r[0] && P.x < r[2] && P.z > r[1] && P.z < r[3]); if (lot) P.y = lot[4];   // a walk-in building: it lands on the roof and smashes through
+    else for (const b of W.boxes) if (b.t > 2.5 && P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1) { /* walk-in buildings count as buildings too */ const e = [P.x - b.x0, b.x1 - P.x, P.z - b.z0, b.z1 - P.z], j = e.indexOf(Math.min(...e)); if (j === 0) P.x = b.x0 - 1.5; else if (j === 1) P.x = b.x1 + 1.5; else if (j === 2) P.z = b.z0 - 1.5; else P.z = b.z1 + 1.5; }   // into the street, not inside a building
     const along = P.clone().sub(C).dot(dir), launch = (RAID.lead + along - 110) / RAID.speed; targets.push({ P, launch, hit: launch + 1.5 }); }
   return { dir, C, start: C.clone().addScaledVector(dir, -RAID.lead).setY(70), targets };
 }
@@ -967,15 +1033,27 @@ function blackoutUpdate() {
   for (let i = blackouts.length - 1; i >= 0; i--) if (boLevel((now() - blackouts[i].t0) / 1000, blackouts[i].b) < 0) blackouts.splice(i, 1);
   for (let i = 0; i < BO_N; i++) { const z = blackouts[i], u = boU.value[i]; if (z) u.set(z.x, z.z, BO_R, boLevel((now() - z.t0) / 1000, z.b)); else u.set(0, 0, 1, 1); }
 }
+// a missile tears the walk-in buildings apart: walls, floors and stairs near the hit are gone (roof hits punch down a floor too)
+function smashBuilding(P) {
+  if (!W.breakPieces) return; const Y = P.y || 0;
+  const hit = [...W.breakPieces(new THREE.Vector3(P.x, Y + 1, P.z), 6.5), ...(Y > 1 ? W.breakPieces(new THREE.Vector3(P.x, Y - 3.2, P.z), 4.2) : [])];
+  if (!hit.length) return;
+  hit.sort((a, b) => Math.hypot((a.a[0] + a.b[0]) / 2 - P.x, (a.a[2] + a.b[2]) / 2 - P.z) - Math.hypot((b.a[0] + b.b[0]) / 2 - P.x, (b.a[2] + b.b[2]) / 2 - P.z));
+  hit.slice(0, 26).forEach((p, i) => { const c = new THREE.Vector3((p.a[0] + p.b[0]) / 2, (p.a[1] + p.b[1]) / 2, (p.a[2] + p.b[2]) / 2);
+    spawnDebris(c, 3, tmp2.set(c.x - P.x, 1, c.z - P.z).normalize(), 3); if (i % 3 === 0) burst(c, 5, 0x8f8a82, 3, 1.4, 1.8); });
+  if (AC) { play('x_crash_big', { p: P, ref: 40, vol: 1.3, rate: .55, delay: .15 }); play(R5('imp_dirt', 3), { p: P, ref: 30, vol: 1, rate: .5, delay: .3 }); }
+  smashT = now();
+}
+let smashT = 0;
 function raidBoom(P) {
   blackout(P);
   const d0 = Math.hypot(P.x - cam.position.x, P.y - cam.position.y, P.z - cam.position.z), pan = panOf(P.x, P.z), v = clamp(1.4 - d0 / 160, .15, 1.3);
-  exFlash.position.set(P.x, 3, P.z); exFlash.scale.setScalar(26); exFlash.visible = true; exFlash.userData.t = now(); exLight.distance = 40; exLight.position.set(P.x, 4, P.z); exLight.intensity = 2200;
-  burst(tmp.set(P.x, 1.5, P.z), 20, 0xff8a2a, 13, 1.6, 1.1); burst(new THREE.Vector3(P.x, 2, P.z), 14, 0x2a2622, 8, 2.4, 2.4); burst(tmp.set(P.x, 1, P.z), 12, 0x6a5e50, 16, .35, 1.4);
+  const Y = P.y || 0; exFlash.position.set(P.x, Y + 3, P.z); exFlash.scale.setScalar(26); exFlash.visible = true; exFlash.userData.t = now(); exLight.distance = 40; exLight.position.set(P.x, Y + 4, P.z); exLight.intensity = 2200;
+  burst(tmp.set(P.x, Y + 1.5, P.z), 20, 0xff8a2a, 13, 1.6, 1.1); burst(new THREE.Vector3(P.x, Y + 2, P.z), 14, 0x2a2622, 8, 2.4, 2.4); burst(tmp.set(P.x, Y + 1, P.z), 12, 0x6a5e50, 16, .35, 1.4);
+  smashBuilding(P);
   if (AC) { const dl = d0 / 340; if (BUF.x_exp_huge) { play('x_exp_huge', { p: { x: P.x, y: 2, z: P.z }, ref: 70, vol: 1.8, sos: true, jit: .1 }); play(['x_exp_big1', 'x_exp_big2'], { p: { x: P.x, y: 2, z: P.z }, ref: 40, vol: .9, sos: true, jit: .1 }); } else noiseHit(v, 260, 2.6, pan, 'lowpass', dl); tone(38, 2, .55 * v, 'sine', 22, pan, dl); }
-  me.shake = Math.max(me.shake, clamp(4 - d0 / 12, 0, 4)); if (me.alive) stun(clamp(1 - d0 / 24, 0, 1)); glassBlast(tmp.set(P.x, 4, P.z).clone(), 18); breachNear(P);
-  decal(tmp.set(P.x, .02, P.z), Yup); world.war.scorch && world.war.scorch(P.x, .016, P.z, 4.5);
-  const dmgAt = (x, y, z) => { const d = Math.hypot(x - P.x, y - 1 - P.y, z - P.z); if (d >= RAID.R) return 0; O.set(P.x, 1.2, P.z); Dv.set(x - O.x, y - O.y, z - O.z); const L = Dv.length(); Dv.normalize(); const f = rayWorld(O, Dv, L).t < L - .3 ? .3 : 1; return Math.round(130 * (1 - d / RAID.R) * f); };
+  me.shake = Math.max(me.shake, clamp(4 - d0 / 12, 0, 4)); if (me.alive) stun(clamp(1 - d0 / 24, 0, 1)); glassBlast(tmp.set(P.x, Y + 4, P.z).clone(), 18); if (Y < 1) { breachNear(P); decal(tmp.set(P.x, .02, P.z), Yup); world.war.scorch && world.war.scorch(P.x, .016, P.z, 4.5); }
+  const dmgAt = (x, y, z) => { const d = Math.hypot(x - P.x, y - 1 - P.y, z - P.z); if (d >= RAID.R) return 0; O.set(P.x, (P.y || 0) + 1.2, P.z); Dv.set(x - O.x, y - O.y, z - O.z); const L = Dv.length(); Dv.normalize(); const f = rayWorld(O, Dv, L).t < L - .3 ? .3 : 1; return Math.round(130 * (1 - d / RAID.R) * f); };
   if (playing && me.alive && !roundOver) { const dm = dmgAt(me.x, me.y + 1, me.z); if (dm > 0) hurt(dm, null, '공습에 휘말렸다'); }
   if (playing && !remotes.size) for (const dd of dummies) if (dd.al) { const dm = dmgAt(dd.x, dd.y + 1, dd.z); if (dm > 0) { dd.hp -= dm; dd.hitT = now(); if (dd.hp <= 0) { dd.al = false; dd.dieT = now(); dd.dk = 'd_f'; dd.back = now() + 4000; } } }
   for (const c of W.cars) if (!c.dead) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < RAID.R) c.env += Math.round(260 * (1 - d / RAID.R)); }
@@ -987,6 +1065,7 @@ function addHunt(key, x, z, L) {
 }
 function raidUpdate(t, dt) {
   const wall = Date.now(), c = Math.floor((wall - RAID.offset + RAID.warn + 2000) / RAID.every), T = c * RAID.every + RAID.offset, rel = (wall - T) / 1000;
+  if (raid.c !== c && raid.c !== null && W.restorePieces && W.restorePieces()) feed('건물 잔해가 치워졌어요', 'k');
   if (raid.c !== c) { raid = { c, plan: raidPlan(c), done: new Set(), fired: new Set(), hunts: [], hm: { c, h: [] }, lx: me.x, lz: me.z, vx: 0, vz: 0 }; }
   // where am I heading? hunter missiles aim where you will be, not where you are
   if (dt > 0) { const k = Math.min(1, dt * 4); raid.vx += ((me.x - raid.lx) / dt - raid.vx) * k; raid.vz += ((me.z - raid.lz) / dt - raid.vz) * k; } raid.lx = me.x; raid.lz = me.z;
@@ -1307,6 +1386,7 @@ function frame() {
         try { if (WP.flame) fireFlame(); else fire(); } finally { rb.t = rt; me.driveBy = false; } if (!WP.auto) firing = false;
       } else if (firing && (WP.melee || WP.throwable)) firing = false;
     }
+    else if (me.alive && me.vault) vaultStep(dt);
     else if (me.alive) {
       const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), len = Math.hypot(f, s) || 1, shift = keys.ShiftLeft || keys.ShiftRight;
       const wasSprint = me.sprint; me.sprint = shift && f > 0 && me.st === 0 && !ads && !me.swim && me.ground;
@@ -1317,6 +1397,7 @@ function frame() {
       if (me.ride) rideStep(dt); else { me.vx += (tx - me.vx) * a; me.vz += (tz - me.vz) * a; me.x += me.vx * dt; me.z += me.vz * dt; collide(); }
       let lad = false; for (const l of W.ladders) if (me.x > l.x0 && me.x < l.x1 && me.z > l.z0 && me.z < l.z1 && me.y > l.b && me.y < l.t) lad = true;
       if (lad && keys.KeyW) { me.vy = 4.2; me.fallY = me.y; if (me.st) me.st = 0; } else me.vy -= 19 * dt;
+      if (keys.Space && me.ground && !me.swim && !me.ride && tryVault()) keys.Space = false;
       if (keys.Space && me.ground && !me.swim) { if (me.st) setStance(0); else { me.vy = 6.9; me.ground = false; play(SET.cloth, { vol: .25 }); } keys.Space = false; }
       if (keys.Space && me.swim) me.vy = 3.2;
       const vyBefore = me.vy; me.y += me.vy * dt; let g = groundAt(me.x, me.z, me.y);
@@ -1325,7 +1406,7 @@ function frame() {
         if (!me.ground && !deep) {
           const drop = me.fallY - g;
           if (vyBefore < -6) { me.land = Math.min(1, -vyBefore / 14); step(surfaceAt(me.x, g, me.z), null, .35, .85); play('f_dropLeather', { vol: .25 }); }
-          if (drop > 4.2) { const dmg = Math.round((drop - 4.2) * 14); if (dmg > 0) { feed('낙하 피해 -' + dmg, 'x'); hurtSelf(dmg); } }
+          const vimp = -vyBefore; if (drop > 5.5 && vimp > 14.5) { const dmg = Math.round((vimp - 14.5) * 7); if (dmg > 0) { feed('낙하 피해 -' + dmg, 'x'); hurtSelf(dmg); } }
         }
         if (deep && !me.swim && vyBefore < -4) { noiseHit(.4, 700, .6); burst(tmp.set(me.x, WATER + .1, me.z), 10, 0xcfe0e8, 3, .5, .8); }
         me.y = g; me.vy = 0; me.ground = true; me.fallY = me.y;
@@ -1354,7 +1435,7 @@ function frame() {
       me.tired = Math.max(0, me.tired - dt);
       const amp = scoped ? [.0055, .0032, .0012][me.st] * (hs > .5 ? 2.2 : 1) * (me.holding ? .12 : me.tired > 0 ? 2.4 : 1) : 0, ts = t / 1000;
       sway.x += ((Math.sin(ts * .9) + Math.sin(ts * 2.3 + 1) * .35) * amp - sway.x) * Math.min(1, dt * 6); sway.y += ((Math.sin(ts * 1.3 + 2) * .8 + Math.sin(ts * 3.1) * .25) * amp - sway.y) * Math.min(1, dt * 6);
-      cam.position.set(me.x, me.y + me.eye + (me.ride ? .32 : 0) + (me.ground && !me.ride ? Math.sin(me.bob * 2) * .035 * Math.min(hs / 6, 1) : 0) - me.land * .25, me.z);
+      cam.position.set(me.x, me.y + me.eye + (me.ride ? .25 : 0) + (me.ground && !me.ride ? Math.sin(me.bob * 2) * .035 * Math.min(hs / 6, 1) : 0) - me.land * .25 - (me.vault ? me.vault.dip * .28 : 0), me.z);
     } else {
       // death: watch your own body fall from behind
       const e = (t - me.dieT) / 1000, kr = me.killer && me.killer.r;
@@ -1420,7 +1501,7 @@ function frame() {
     for (const r of remotes.values()) {
       const k = Math.min(1, dt * 14), ox = r.x, oz = r.z; r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; r.z += (r.tz - r.z) * k;
       let dy = r.tyaw - r.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); r.yaw += dy * k;
-      if (r.q && num(r.q.ps, -1) >= 0 && W.cars[num(r.q.ps)] && !W.cars[num(r.q.ps)].dead) { const [sx, sz] = seatPos(W.cars[num(r.q.ps)], num(r.q.se)); r.x = sx; r.z = sz; r.y = 0; }
+      if (r.q && num(r.q.ps, -1) >= 0 && W.cars[num(r.q.ps)] && !W.cars[num(r.q.ps)].dead) { const [sx, sz] = seatPos(W.cars[num(r.q.ps)], num(r.q.se), .68); r.x = sx; r.z = sz; r.y = .12; r.st = 1; }
       const kv = Math.min(1, dt * 8); r.vx += ((r.x - ox) / dt - r.vx) * kv; r.vz += ((r.z - oz) / dt - r.vz) * kv; const spd = Math.hypot(r.vx, r.vz);
       // the opponent's scope throws a glint when it points at me
       r.glint = 0;
@@ -1500,7 +1581,7 @@ cv.addEventListener('mousedown', e => { if (!playing) return; if (!locked && !fr
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) ads = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { if (playing && me.alive && !me.car) { const dir = e.deltaY > 0 ? 1 : -1; let i = me.w; for (let k = 0; k < 4; k++) { i = (i + dir + 4) % 4; if (!(WEAPONS[i].throwable && me.ammos[i] <= 0)) break; } setWeapon(i); e.preventDefault(); } }, { passive: false });
-addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat && me.alive && !roundOver && !me.car) { if (me.ride) exitRide(); else { const rc = nearRide(true); if (rc) enterRide(rc); } } if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.ride) exitRide(); else if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); else { const rc = nearRide(); if (rc) enterRide(rc); } } } if (e.code === 'KeyG' && !e.repeat) doPing(); if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
+addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat && me.alive && !roundOver && !me.car) { if (me.ride) exitRide(); else { const rc = nearRide(true); if (rc) enterRide(rc); } } if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.ride) exitRide(); else if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); else { const rc = nearRide(); if (rc) enterRide(rc); } } } if (e.code === 'KeyG' && !e.repeat) doPing(); if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive && !me.ride && !(me.car || nearRide(true))) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') $('board').classList.add('hide'); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing = false; });
 
@@ -1566,7 +1647,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12102203').then(m => {
+import('./net.js?v=12102221').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
