@@ -134,7 +134,37 @@ export const WEAPONS = [
   { id: 'nade', name: '수류탄', dmg: 0, head: 0, cool: .9, mag: 3, reload: 0, hip: 0, adsS: 0, move: 0, fov: 75, scope: false, kick: 0, throwable: true,
     vHip: [.09, -.1, -.34], vAds: [.09, -.1, -.34], muzzle: [0, .05, .06], port: [0, 0, 0], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25], rot: [-.2, 0, .1],
     hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.7 }, hl: null, hl3: null, aim3: [.18, .02, -.36] },
+  // supply-drop weapons: held like the pistol, no reload, gone when empty or when you die
+  { id: 'minigun', name: '미니건', dmg: 13, head: 24, cool: .055, mag: 240, reload: 0, hip: .028, adsS: .018, move: .03, fov: 62, scope: false, kick: .006, auto: true, special: true, spin: .45,
+    vHip: [.15, -.2, -.42], vAds: [.07, -.15, -.38], muzzle: [0, .055, -.8], port: [.07, .03, -.08], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25],
+    hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.9 }, hl: null, hl3: null, aim3: [.18, .06, -.42] },
+  { id: 'flame', name: '화염방사기', dmg: 6, head: 6, cool: .06, mag: 200, reload: 0, hip: 0, adsS: 0, move: 0, fov: 70, scope: false, kick: 0, auto: true, special: true, flame: true, range: 9,
+    vHip: [.15, -.2, -.42], vAds: [.09, -.17, -.4], muzzle: [0, .045, -.72], port: [0, 0, 0], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25],
+    hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.9 }, hl: null, hl3: null, aim3: [.18, .06, -.42] },
 ];
+let SPX = null;
+function specialParts() {
+  if (SPX) return SPX;
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2c2e, metalness: .7, roughness: .45 }), steel = new THREE.MeshStandardMaterial({ color: 0x9a9c9e, metalness: .9, roughness: .3 });
+  const olive = new THREE.MeshStandardMaterial({ color: 0x4b5332, roughness: .6, metalness: .15 }), red = new THREE.MeshStandardMaterial({ color: 0x8c1c14, roughness: .5, metalness: .3 });
+  const body = new THREE.BoxGeometry(.1, .12, .36); body.translate(0, .02, .02);
+  const grip = new THREE.BoxGeometry(.035, .11, .045); grip.rotateX(.25); grip.translate(.0, -.07, .15);
+  const handle = new THREE.TorusGeometry(.05, .009, 6, 12, Math.PI); handle.translate(0, .085, .02);
+  const box = new THREE.BoxGeometry(.07, .1, .12); box.translate(.085, -.01, .03);
+  // six barrels around one axis (spun as a group), clamped by two rings
+  const bar = new THREE.CylinderGeometry(.009, .009, .62, 6); bar.rotateX(Math.PI / 2); bar.translate(0, 0, -.47);
+  const barrels = []; for (let k = 0; k < 6; k++) { const g = bar.clone(), a = k / 6 * Math.PI * 2; g.translate(Math.cos(a) * .026, Math.sin(a) * .026, 0); barrels.push(g); }
+  const ring = new THREE.CylinderGeometry(.04, .04, .025, 14); ring.rotateX(Math.PI / 2);
+  const r1 = ring.clone(); r1.translate(0, 0, -.3); const r2 = ring.clone(); r2.translate(0, 0, -.72);
+  // flamethrower: a fuel tank under the body, a long nozzle, a pilot light at the tip
+  const tank = new THREE.CylinderGeometry(.055, .055, .3, 14); tank.rotateX(Math.PI / 2); tank.translate(0, -.1, -.04);
+  const cap = new THREE.SphereGeometry(.055, 12, 8); const c1 = cap.clone(); c1.translate(0, -.1, -.19); const c2 = cap.clone(); c2.translate(0, -.1, .11);
+  const nozzle = new THREE.CylinderGeometry(.018, .024, .55, 10); nozzle.rotateX(Math.PI / 2); nozzle.translate(0, .045, -.43);
+  const tip = new THREE.CylinderGeometry(.03, .022, .07, 10); tip.rotateX(Math.PI / 2); tip.translate(0, .045, -.69);
+  const hose = new THREE.TorusGeometry(.07, .01, 6, 14, Math.PI); hose.rotateY(Math.PI / 2); hose.translate(-.06, -.03, -.08);
+  SPX = { body, grip, handle, box, barrels, r1, r2, tank, c1, c2, nozzle, tip, hose, dark, steel, olive, red };
+  return SPX;
+}
 let KN = null;
 function knifeParts() {
   if (KN) return KN;
@@ -162,6 +192,9 @@ export function makeWeapon(i, A, shadow = true) {
   if (W.id === 'rifle') { add('body', G.rifle); mover = add('bolt', G.rifle); add('scope', G.acc); add('glass', G.glass); }
   else if (W.id === 'knife') { const K = knifeParts(); addG(K.blade, K.steel); addG(K.handle, K.grip); addG(K.guard, K.metal); mover = new THREE.Object3D(); g.add(mover); }
   else if (W.id === 'nade') { const K = knifeParts(); addG(K.body, K.olive); addG(K.fuse, K.metal); addG(K.lever, K.metal); addG(K.ring, K.metal); mover = new THREE.Object3D(); g.add(mover); }
+  else if (W.id === 'minigun') { const S = specialParts(); addG(S.body, S.dark); addG(S.grip, S.dark); addG(S.handle, S.steel); addG(S.box, S.olive);
+    mover = new THREE.Group(); mover.position.set(0, .055, 0); for (const b of [...S.barrels, S.r1, S.r2]) { const m = new THREE.Mesh(b, S.steel); m.castShadow = shadow; mover.add(m); } g.add(mover); }
+  else if (W.id === 'flame') { const S = specialParts(); addG(S.body, S.olive); addG(S.grip, S.dark); addG(S.tank, S.red); addG(S.c1, S.red); addG(S.c2, S.red); addG(S.nozzle, S.dark); addG(S.tip, S.steel); addG(S.hose, S.dark); mover = new THREE.Object3D(); g.add(mover); }
   else { add('body', G.pistol); mover = add('slide', G.pistol); }
   const o = p => { const x = new THREE.Object3D(); x.position.fromArray(p); g.add(x); return x; };
   g.userData = { W, mover, muzzle: o(W.muzzle), port: o(W.port), hr: o(W.hr.p), hl: W.hl ? o(W.hl.p) : null, hl3: W.hl3 ? o(W.hl3.p) : null };
