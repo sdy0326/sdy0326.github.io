@@ -449,6 +449,48 @@ export function buildWorld(scene, M, A, noise) {
       if (kind === 'SEDAN' && !hulkProto) hulkProto = o.clone(true);
       const c = W.cars[i]; if (!c) continue; c.obj = o; o.userData.mats = []; o.traverse(m => { if (m.isMesh) o.userData.mats.push([m, m.material]); }); o.position.set(c.x, 0, c.z); o.rotation.set(0, c.yaw, 0); o.scale.set(1, 1, 1); scene.add(o);
     }
+    // small props a car can smash through: jersey barriers, sandbags, barbed wire and guardrails stay separate
+    // objects, each tied to the collision boxes it sits on, so the game can knock them over and clear the way
+    W.breaks = [];
+    const flipUV = g => { if (flipped.has(g)) return; flipped.add(g); const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); };
+    const linkBreak = (obj, bb, kind) => {
+      const rec = { id: W.breaks.length, obj, kind, boxes: [], broken: 0, x: (bb.min.x + bb.max.x) / 2, z: (bb.min.z + bb.max.z) / 2 }, area = (bb.max.x - bb.min.x + .4) * (bb.max.z - bb.min.z + .4);
+      for (const b of boxes.slice()) if (b.t >= .3 && b.t < 1.6 && b.b < .2 && b.x0 < bb.max.x + .1 && b.x1 > bb.min.x - .1 && b.z0 < bb.max.z + .1 && b.z1 > bb.min.z - .1) {
+        let bx = b;
+        if ((b.x1 - b.x0) * (b.z1 - b.z0) >= area * 1.6 + .5) {   // one long box under a whole line of sandbags: give this piece its own box
+          if (kind === 'bar' || kind === 'rail') continue;
+          bx = solid(Math.max(b.x0, bb.min.x - .05), Math.max(b.z0, bb.min.z - .05), Math.min(b.x1, bb.max.x + .05), Math.min(b.z1, bb.max.z + .05), b.b, b.t, b.m, rayBoxes.includes(b)); bigBoxes.add(b);
+        }
+        rec.boxes.push(bx); (bx.brk || (bx.brk = [])).push(rec);
+      }
+      scene.add(obj); obj.userData.home = [obj.position.clone(), obj.quaternion.clone(), obj.scale.clone()];
+      if (!rec.boxes.length) { if (kind === 'wire') { rec.soft = true; W.breaks.push(rec); } return; }
+      W.breaks.push(rec);
+    };
+    const bigBoxes = new Set();
+    const brk = []; root.traverse(o => { if (/^(P_BAR|M_SANDS|M_WIRE)(?![A-Za-z])/.test(o.name) && !brk.some(q => { for (let p = o.parent; p; p = p.parent) if (p === q) return true; return false; })) brk.push(o); });
+    for (const o of brk) {
+      const bb = new THREE.Box3().setFromObject(o), mw = o.matrixWorld.clone(); o.removeFromParent(); mw.decompose(o.position, o.quaternion, o.scale);
+      o.traverse(c => { if (c.isMesh) { flipUV(c.geometry); c.material = pickMat(c.material); c.castShadow = c.receiveShadow = true; } });
+      linkBreak(o, bb, o.name.startsWith('P_BAR') ? 'bar' : o.name.startsWith('M_SANDS') ? 'sand' : 'wire');
+    }
+    for (const b of bigBoxes) for (const L of [boxes, rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); }
+    // the guardrails come as one node: cut it into one piece per rail run
+    const railNode = root.getObjectByName('PROP_rails');
+    if (railNode && SP.rail.length) {
+      const R = SP.rail.map(([x0, z0, x1, z1]) => [Math.min(x0, x1) - .35, Math.min(z0, z1) - .35, Math.max(x0, x1) + .35, Math.max(z0, z1) + .35]), parts = R.map(() => []), rest = [];
+      railNode.traverse(c => {
+        if (!c.isMesh) return; const g = (c.geometry.index ? c.geometry.toNonIndexed() : c.geometry.clone()); g.applyMatrix4(c.matrixWorld); flipped.delete(g); flipUV(g);
+        const P = g.attributes.position, m = pickMat(c.material), pick = R.map(() => []), left = [];
+        for (let t = 0; t + 2 < P.count; t += 3) { const x = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, z = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3; const k = R.findIndex(r => x > r[0] && x < r[2] && z > r[1] && z < r[3]); (k >= 0 ? pick[k] : left).push(t); }
+        const sub = ts => { const o = new THREE.BufferGeometry(); for (const [n, A] of Object.entries(g.attributes)) { const arr = new Float32Array(ts.length * 3 * A.itemSize); ts.forEach((t, j) => { for (let v = 0; v < 3; v++) for (let q = 0; q < A.itemSize; q++) arr[(j * 3 + v) * A.itemSize + q] = A.array[(t + v) * A.itemSize + q]; }); o.setAttribute(n, new THREE.BufferAttribute(arr, A.itemSize)); } return o; };
+        pick.forEach((ts, k) => { if (ts.length) parts[k].push([sub(ts), m]); }); if (left.length) rest.push([sub(left), m]);
+      });
+      railNode.removeFromParent();
+      parts.forEach((list, k) => { if (!list.length) return; const grp = new THREE.Group(), bb = new THREE.Box3(); for (const [g, m] of list) { g.computeBoundingBox(); bb.union(g.boundingBox); }
+        const ctr = bb.getCenter(new V3()); ctr.y = 0; for (const [g, m] of list) { g.translate(-ctr.x, 0, -ctr.z); const ms = new THREE.Mesh(g, m); ms.castShadow = true; ms.receiveShadow = true; grp.add(ms); } grp.position.copy(ctr); linkBreak(grp, bb, 'rail'); });
+      for (const [g, m] of rest) { const ms = new THREE.Mesh(g, m); ms.receiveShadow = true; scene.add(ms); }
+    }
     const groups = new Map();
     root.traverse(o => {
       if (!o.isMesh) return;
