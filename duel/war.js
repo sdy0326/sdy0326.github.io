@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* ================= War damage: burning wrecks and buildings, smoke columns, rubble, scorch marks =================
    Fire, embers and smoke are instanced camera-facing quads animated entirely on the GPU. */
@@ -93,7 +94,7 @@ function billboards(list, per, mat, rnd) {
 }
 
 export function buildWar(scene, o) {
-  const { W, solid, rects, rnd, tex, MT, hulkProto, put, wbox, q } = o;
+  const { W, solid, rects, rnd, tex, MT, hulkProto, put, wbox, q, mergeObj } = o;
   const fires = [], smokes = [], far = [];
   const uTime = { value: 0 }, fogU = THREE.UniformsLib.fog;
 
@@ -117,10 +118,13 @@ export function buildWar(scene, o) {
       g.addColorStop(0, 'rgba(8,7,6,.85)'); g.addColorStop(.6, 'rgba(15,12,10,.45)'); g.addColorStop(1, 'rgba(20,16,12,0)'); x.fillStyle = g; x.fillRect(0, 0, S, S); }
   }, true);
   const scorchMat = new THREE.MeshStandardMaterial({ map: scorchTex, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -3 });
+  // the marks laid while the city is built are merged into one mesh; the ones missiles leave later reuse 40 instanced slots (oldest first)
+  const scorchGeos = [], so = new THREE.Object3D(); let scorchPool = null, spK = 0;
   const scorch = (x, y, z, r, nx = 0, nz = 0, h = 0) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, (h || r * 2)), scorchMat); m.receiveShadow = true;
-    if (!nx && !nz) { m.rotation.x = -Math.PI / 2; m.rotation.z = rnd() * 6.28; } else m.rotation.y = Math.atan2(nx, nz);
-    m.position.set(x, y, z); scene.add(m);
+    so.position.set(x, y, z); so.rotation.set(0, 0, 0); so.scale.set(1, 1, 1);
+    if (!nx && !nz) { so.rotation.x = -Math.PI / 2; so.rotation.z = (scorchPool ? Math.random() : rnd()) * 6.28; } else so.rotation.y = Math.atan2(nx, nz);
+    if (scorchPool) { so.scale.set(r * 2, h || r * 2, 1); so.updateMatrix(); scorchPool.setMatrixAt(spK % 40, so.matrix); spK++; scorchPool.count = Math.min(40, spK); scorchPool.instanceMatrix.needsUpdate = true; return; }
+    so.updateMatrix(); scorchGeos.push(new THREE.PlaneGeometry(r * 2, (h || r * 2)).applyMatrix4(so.matrix));
   };
 
   /* ---- burnt-out car wrecks (cover) ---- */
@@ -128,7 +132,7 @@ export function buildWar(scene, o) {
   const HULKS = [[-2.7, -25, .5], [7.9, 72, 2.6], [-7.9, 84, 3.5], [58, 40.6, 1.35], [-80, -61.5, -.4]];
   for (const [x, z, ry] of HULKS) {
     let h;
-    if (hulkProto) { h = hulkProto.clone(true); h.traverse(c => { if (c.isMesh) { c.material = /glass|lamp|head|tail|plate/i.test(c.material.name || '') ? charred : rnd() < .5 ? charred : rust; c.castShadow = c.receiveShadow = true; } }); }
+    if (hulkProto) { h = hulkProto.clone(true); h.traverse(c => { if (c.isMesh) { c.material = /glass|lamp|head|tail|plate/i.test(c.material.name || '') ? charred : rnd() < .5 ? charred : rust; c.castShadow = c.receiveShadow = true; } }); if (mergeObj) mergeObj(h); }
     else { h = new THREE.Mesh(wbox(1.8, 1.2, 4.5), charred); h.position.y = .6; const g = new THREE.Group(); g.add(h); h = g; }
     h.position.set(x, -.06, z); h.rotation.set((rnd() - .5) * .06, ry, (rnd() - .5) * .08); scene.add(h);
     const L = 4.5, Wd = 1.8, ca = Math.abs(Math.cos(ry)), sa = Math.abs(Math.sin(ry)), hx = (sa * L + ca * Wd) / 2, hz = (ca * L + sa * Wd) / 2;
@@ -181,6 +185,8 @@ export function buildWar(scene, o) {
   let pick = 0;
   // extra fire/smoke emitters made at run time (exploded cars, damaged engines); positions are in the parent's space
   const fx = (kind, list) => { const m = billboards(list, kind === 'smoke' ? 52 : kind === 'ember' ? 12 : 20, kind === 'smoke' ? smokeM : kind === 'ember' ? emberM : fireM, rnd); m.renderOrder = kind === 'smoke' ? 3 : 2; return m; };
+  if (scorchGeos.length) { const m = new THREE.Mesh(mergeGeometries(scorchGeos), scorchMat); m.receiveShadow = true; scene.add(m); }
+  scorchPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), scorchMat, 40); scorchPool.count = 0; scorchPool.frustumCulled = false; scorchPool.receiveShadow = true; scene.add(scorchPool);
   return {
     fires: near, far, fx, charred, scorch,
     setNight(on) { night = on; smokeM.uniforms.uGlow.value = on ? 1.6 : .9; fireM.uniforms.uHot.value = on ? 2.1 : 1.6; amb[0].material.uniforms.uCol.value.setRGB(on ? .3 : .55, on ? .27 : .52, on ? .25 : .5); amb[2].material.uniforms.uCol.value.setRGB(on ? .45 : .8, on ? .42 : .78, on ? .38 : .72); },

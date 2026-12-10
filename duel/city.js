@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=12102311';
-import { buildWar } from './war.js?v=12102311';
+import { wbox, wcyl, tex } from './models.js?v=12110000';
+import { buildWar } from './war.js?v=12110000';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
@@ -559,7 +559,7 @@ export function buildWorld(scene, M, A, noise) {
       mesh.castShadow = !glow || m === MT.paintW && false; mesh.receiveShadow = true; scene.add(mesh);
     }
   }
-  let hulkProto = null;
+  let hulkProto = null, mergeObjX = null;
   // the Blender-built city (golden-hour avenue): photo materials swapped in by name, repeated modules instanced, the rest merged per material
   if (A.cityGLB) {
     const root = A.cityGLB; root.updateMatrixWorld(true);
@@ -570,10 +570,33 @@ export function buildWorld(scene, M, A, noise) {
     const glowing = new Set([MT.glass, MT.glassLit, MT.shop, MT.lamp, MT.vend]), mats = new Map(), flipped = new Set();
     const pickMat = m => { const k = m.name || m.uuid; if (byName[k]) return byName[k]; if (!mats.has(k)) { m.envMapIntensity = 1; mats.set(k, m); } return mats.get(k); };
     // the cars stay separate objects so they can be driven: P_<kind>_<paint>_<index of the car in the layout>
+    // one mesh per material for a whole object (its own transform kept): a car goes from ~20 draw calls to a handful
+    const mergeObj = o => {
+      o.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(o.matrixWorld).invert(), by = new Map(), mx = new THREE.Matrix4(), keep = [];
+      o.traverse(c => {
+        if (!c.isMesh) return; if (!c.visible || Array.isArray(c.material) || c.material.vertexColors || c.isSkinnedMesh || c.isInstancedMesh) { keep.push(c); return; }
+        const g = c.geometry.clone(); mx.multiplyMatrices(inv, c.matrixWorld); g.applyMatrix4(mx); g.morphAttributes = {};
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        if (!g.attributes.normal) g.computeVertexNormals(); if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+        if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
+        if (mx.determinant() < 0) { const I = g.index; for (let t = 0; t + 2 < I.count; t += 3) { const a = I.getX(t + 1); I.setX(t + 1, I.getX(t + 2)); I.setX(t + 2, a); } }   // a mirrored part keeps facing out
+        if (!by.has(c.material)) by.set(c.material, { list: [], cast: false, recv: false }); const e = by.get(c.material); e.list.push(g); e.cast = e.cast || c.castShadow; e.recv = e.recv || c.receiveShadow;
+      });
+      const kept = keep.map(c => { c.updateMatrixWorld(true); const m = new THREE.Matrix4().multiplyMatrices(inv, c.matrixWorld); return [c, m]; });
+      for (const c of [...o.children]) o.remove(c);
+      for (const [m, e] of by) { const g = mergeGeometries(e.list); if (!g) continue; const ms = new THREE.Mesh(g, m); ms.castShadow = e.cast; ms.receiveShadow = e.recv; o.add(ms);
+        // small details fade out with distance (lamps, plates, rims, the cabin seen through the glass); the tiny ones cast no shadow
+        if (/head|tail|plate|lamp|rim/i.test(m.name || '')) { ms.userData.lod = 55; if (!/rim/i.test(m.name)) ms.castShadow = false; }
+        else if (m.userData.cabin) ms.userData.lod = 32; }
+      o.userData.lod = o.children.filter(c => c.userData.lod).map(c => [c, c.userData.lod]);
+      for (const [c, m] of kept) { c.removeFromParent(); m.decompose(c.position, c.quaternion, c.scale); o.add(c); }
+      return o;
+    };
+    mergeObjX = mergeObj;
     const carNodes = []; root.traverse(o => { const m = /^P_(SEDAN|HATCH|TAXI|MINIVAN)_.+_(\d+)$/.exec(o.name); if (m) carNodes.push([o, +m[2], m[1]]); });
     // cars get see-through windows and a simple cabin (seats, dashboard, wheel), so you can see who is inside
     const carGlass = new THREE.MeshStandardMaterial({ color: 0x31424c, roughness: .04, metalness: .3, transparent: true, opacity: .3, depthWrite: false, envMapIntensity: .8 });
-    const seatM = new THREE.MeshStandardMaterial({ color: 0x2b2c2f, roughness: .9 }), dashM = new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: .6, metalness: .2 });
+    const seatM = new THREE.MeshStandardMaterial({ color: 0x2b2c2f, roughness: .9 }), dashM = new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: .6, metalness: .2 }); seatM.userData.cabin = dashM.userData.cabin = true;
     const cabin = (() => { const g = new THREE.Group(), add = (geo, m, x, y, z, rx = 0) => { const ms = new THREE.Mesh(geo, m); ms.position.set(x, y, z); ms.rotation.x = rx; ms.castShadow = false; ms.receiveShadow = true; g.add(ms); };
       for (const x of [-.4, .4]) { add(new THREE.BoxGeometry(.5, .14, .5), seatM, x, .52, -.02); add(new THREE.BoxGeometry(.5, .62, .12), seatM, x, .86, .27, -.15); add(new THREE.BoxGeometry(.26, .16, .1), seatM, x, 1.22, .33, -.15); }
       add(new THREE.BoxGeometry(1.45, .14, .5), seatM, 0, .52, 1.0); add(new THREE.BoxGeometry(1.45, .56, .12), seatM, 0, .84, 1.3, -.12);
@@ -583,6 +606,7 @@ export function buildWorld(scene, M, A, noise) {
       o.removeFromParent(); o.traverse(c => { if (c.isMesh) { c.material = c.material && c.material.name === 'M_glass' ? carGlass : pickMat(c.material); c.castShadow = c.receiveShadow = true; if (c.material === carGlass) c.castShadow = false; } });
       if (kind === 'SEDAN' && !hulkProto) hulkProto = o.clone(true);
       if (kind !== 'MINIVAN') o.add(cabin.clone(true)); else { const cb = cabin.clone(true); cb.scale.set(1.05, 1.08, 1.1); o.add(cb); }
+      mergeObj(o);
       const c = W.cars[i]; if (!c) continue; c.obj = o; o.userData.mats = []; o.traverse(m => { if (m.isMesh) o.userData.mats.push([m, m.material]); }); o.position.set(c.x, 0, c.z); o.rotation.set(0, c.yaw, 0); o.scale.set(1, 1, 1); scene.add(o);
     }
     // props a car can smash through: jersey barriers, sandbags, barbed wire, guardrails, street and traffic lights, vending
@@ -695,15 +719,18 @@ export function buildWorld(scene, M, A, noise) {
         }
       }
       if (list.length >= 4) {
-        const im = new THREE.InstancedMesh(g, m, list.length); list.forEach((mx, i) => im.setMatrixAt(i, mx)); im.computeBoundingSphere();
-        im.castShadow = !glowing.has(m) && list.length < 40; im.receiveShadow = true; scene.add(im);
+        // a module used all over the city (window frames: ~1300 of them) is split into 80 m tiles, so the tiles out of view are skipped
+        const tri = (g.index ? g.index.count : g.attributes.position.count) / 3, CS = tri * list.length > 20000 ? 80 : 1e9, cast = !glowing.has(m) && list.length < 40, cells = new Map();
+        for (const mx of list) { const k = Math.floor(mx.elements[12] / CS) + ',' + Math.floor(mx.elements[14] / CS); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(mx); }
+        for (const part of cells.values()) { const im = new THREE.InstancedMesh(g, m, part.length); part.forEach((mx, i) => im.setMatrixAt(i, mx)); im.computeBoundingSphere(); im.castShadow = cast; im.receiveShadow = true; scene.add(im);
+          if (CS < 1e9) (W.detail || (W.detail = [])).push([im, im.boundingSphere.center.x, im.boundingSphere.center.z, im.boundingSphere.radius]); }   // far tiles of small detail are hidden (see game.js avatarLOD)
       } else for (const mx of list) { let c = g.clone().applyMatrix4(mx); if (!c.index) c.setIndex([...Array(c.attributes.position.count).keys()]); if (!statics.has(m)) statics.set(m, []); statics.get(m).push(c); }
     }
     for (const [m, list] of statics) for (let i = 0; i < list.length; i += 400) {
       const g = mergeGeometries(list.slice(i, i + 400)); if (!g) continue; const mesh = new THREE.Mesh(g, m); mesh.castShadow = !glowing.has(m); mesh.receiveShadow = true; scene.add(mesh);
     }
   }
-  const war = buildWar(scene, { W, solid, rects, rnd, tex, MT, hulkProto, put, wbox, q: A.q });
+  const war = buildWar(scene, { W, solid, rects, rnd, tex, MT, hulkProto, put, wbox, q: A.q, mergeObj: typeof mergeObjX === 'function' ? mergeObjX : null });
   // cars and vans: instanced, painted per instance
   {
     const body = (L, Hh, van) => {

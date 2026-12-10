@@ -66,8 +66,8 @@ export async function loadAssets(onProg) {
   }));
   tx.sky.generateMipmaps = false; tx.sky.minFilter = THREE.LinearFilter; tx.sky.wrapT = THREE.ClampToEdgeWrapping; tx.sky.anisotropy = 1;
   const models = await mj, pbr = n => new THREE.MeshStandardMaterial({ map: tx[n + '_d'], normalMap: tx[n + '_n'], aoMap: tx[n + '_arm'], roughnessMap: tx[n + '_arm'], metalnessMap: tx[n + '_arm'], roughness: 1, metalness: 1 });
-  const geo = {}; for (const w of ['rifle', 'pistol']) { geo[w] = {}; for (const k in models[w]) geo[w][k] = geoFrom(models[w][k]); }
-  const guns = { geo, rifle: pbr('rifle'), acc: pbr('acc'), pistol: pbr('pistol'), glass: new THREE.MeshStandardMaterial({ color: 0x0a1622, roughness: .04, metalness: .9 }) };
+  const geo = {}, geoLo = {}; for (const w of ['rifle', 'pistol']) { geo[w] = {}; for (const k in models[w]) geo[w][k] = geoFrom(models[w][k]); geoLo[w] = {}; for (const k in models[w]) geoLo[w][k] = models.lo && models.lo[w] && models.lo[w][k] ? geoFrom(models.lo[w][k]) : geo[w][k]; }
+  const guns = { geo, geoLo, rifle: pbr('rifle'), acc: pbr('acc'), pistol: pbr('pistol'), glass: new THREE.MeshStandardMaterial({ color: 0x0a1622, roughness: .04, metalness: .9 }) };
   return { tx, models, guns, swat: await swat, anims: await anims, cityGLB: await city };
 }
 const dec = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
@@ -195,9 +195,10 @@ function knifeParts() {
     olive: new THREE.MeshStandardMaterial({ color: 0x4d5636, roughness: .55, metalness: .1 }), metal: new THREE.MeshStandardMaterial({ color: 0x8d8c84, metalness: .8, roughness: .35 }) };
   return KN;
 }
-export function makeWeapon(i, A, shadow = true) {
-  const W = WEAPONS[i], G = A.guns, g = new THREE.Group();
-  const add = (part, mat) => { const o = new THREE.Mesh(G.geo[W.id][part], mat); o.castShadow = shadow; g.add(o); return o; };
+// lo: the lighter copy of the rifle / pistol (about a fifth of the triangles), for guns in other players' hands
+export function makeWeapon(i, A, shadow = true, lo = false) {
+  const W = WEAPONS[i], G = A.guns, g = new THREE.Group(), GS = lo && G.geoLo ? G.geoLo : G.geo;
+  const add = (part, mat) => { const o = new THREE.Mesh(GS[W.id][part], mat); o.castShadow = shadow; g.add(o); return o; };
   let mover;
   const addG = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = shadow; g.add(o); return o; };
   if (W.id === 'rifle') { add('body', G.rifle); mover = add('bolt', G.rifle); add('scope', G.acc); add('glass', G.glass); }
@@ -341,7 +342,7 @@ export function makeSoldier(color, A) {
   const B = rig(model), P = new Pose(model, AN), bone = n => model.getObjectByName('mixamorig' + n), reset = restPose(model);
   const spine = ['Spine', 'Spine1', 'Spine2'].map(bone), chest = bone('Spine2'), hips = bone('Hips'), head = bone('Head');
   const legs = ['Left', 'Right'].map(s => [bone(s + 'UpLeg'), bone(s + 'Leg'), bone(s + 'Foot')]), arms = ['Left', 'Right'].map(s => [bone(s + 'Arm'), bone(s + 'ForeArm')]);
-  const guns = WEAPONS.map((W, i) => { const o = makeWeapon(i, A); o.visible = i === 0; g.add(o); return o; });
+  const guns = WEAPONS.map((W, i) => { const o = makeWeapon(i, A, true, true); o.visible = i === 0; g.add(o); return o; });
   // scope glint the other player can catch when this one aims down the scope at them
   const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLINT(), color: new THREE.Color(9, 8, 6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, sizeAttenuation: false, fog: false, toneMapped: false }));
   glint.scale.setScalar(.06); glint.visible = false; if (guns[0].userData.lens) guns[0].userData.lens.add(glint);
@@ -455,12 +456,12 @@ function GLINT() {
 // arms: only the forearms and gloved hands, for the first-person view
 function swatGeometry(A, arms) {
   const key = arms ? 'armsGeo' : 'bodyGeo'; if (A.swat[key]) return A.swat[key];
-  const j = A.swat, gm = new THREE.BufferGeometry(), si = dec(j.si, Uint8Array), sw = dec(j.sw, Uint8Array);
+  const j = arms && A.swat.arms ? A.swat.arms : A.swat, gm = new THREE.BufferGeometry(), si = dec(j.si, Uint8Array), sw = dec(j.sw, Uint8Array);
   gm.setAttribute('position', new THREE.BufferAttribute(dec(j.v, Float32Array), 3)); gm.setAttribute('normal', new THREE.BufferAttribute(dec(j.n, Float32Array), 3));
   gm.setAttribute('uv', new THREE.BufferAttribute(dec(j.uv, Float32Array), 2)); gm.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from(si), 4));
   gm.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
   let idx = dec(j.i, Uint16Array), groups = j.groups;
-  if (arms) {
+  if (arms && !A.swat.arms) {
     const keep = new Set(j.bones.map((b, i) => /ForeArm|Hand/.test(b[0]) ? i : -1).filter(i => i >= 0));
     const dom = v => { let bi = 0, bw = -1; for (let c = 0; c < 4; c++) if (sw[v * 4 + c] > bw) { bw = sw[v * 4 + c]; bi = si[v * 4 + c]; } return bi; };
     const out = [], ng = [];
@@ -484,7 +485,8 @@ function makeSwat(A, arms = false) {
   const j = A.swat, root = new THREE.Group(); root.name = 'Character'; root.scale.setScalar(.01); root.rotation.y = Math.PI;   // cm -> m, turned to face -Z like the rest of the game
   const Wb = j.bones.map(b => new THREE.Matrix4().fromArray(b[2])), bones = j.bones.map(b => { const o = new THREE.Bone(); o.name = b[0]; return o; }), m = new THREE.Matrix4();
   j.bones.forEach((b, i) => { const p = b[1]; m.copy(p >= 0 ? Wb[p] : new THREE.Matrix4()).invert().multiply(Wb[i]); m.decompose(bones[i].position, bones[i].quaternion, bones[i].scale); (p >= 0 ? bones[p] : root).add(bones[i]); });
-  const mats = swatMaterials(A), mesh = new THREE.SkinnedMesh(swatGeometry(A, arms), mats); mesh.frustumCulled = false; root.add(mesh);
+  const mats = swatMaterials(A), mesh = new THREE.SkinnedMesh(swatGeometry(A, arms), mats); root.add(mesh);
+  if (arms) mesh.frustumCulled = false; else mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 90, 0), 150);   // cm, in the rig's own space: covers crouching, prone, vaulting and death poses
   const g = new THREE.Group(); g.add(root); g.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
   g.userData = { mesh, mats }; return g;
 }
