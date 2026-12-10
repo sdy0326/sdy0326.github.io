@@ -390,7 +390,7 @@ function fire() {
   Dv.x += (Math.random() - .5) * 2 * sp; Dv.y += (Math.random() - .5) * 2 * sp; Dv.z += (Math.random() - .5) * 2 * sp; Dv.normalize();
   const w = rayWorld(O, Dv, 420), th = targetHit(O, Dv, w.t);
   E.copy(O).addScaledVector(Dv, th ? th.t : w.t);
-  vmToWorld(gun.userData.muzzle.getWorldPosition(gp)); tracer(gp, E); me.fovK = 1; burst(gp, 3, 0xb9b2a6, .5, .28, 1.1);
+  if (me.driveBy) gp.set(me.x, 1.3, me.z).addScaledVector(Dv, 1); else vmToWorld(gun.userData.muzzle.getWorldPosition(gp)); tracer(gp, E); me.fovK = 1; burst(gp, 3, 0xb9b2a6, .5, .28, 1.1);
   me.sd = [O.x, O.y, O.z, E.x, E.y, E.z].map(v => Math.round(v * 10) / 10);
   if (th) dealHit(th, W, E);
   else if (w.hit && w.b && w.b.car && !w.b.car.dead) carHit(w.b.car, Math.round(W.dmg * .8), E);
@@ -439,7 +439,7 @@ function flameUpdate(dt) {
 }
 function fireFlame() {
   const W = WEAPONS[me.w]; me.cool = W.cool; me.ammo--; me.fl = now(); me.prot = 0;
-  cam.getWorldPosition(O); cam.getWorldDirection(Dv); vmToWorld(gun.userData.muzzle.getWorldPosition(gp)); emitFlame(gp, Dv, 2);
+  cam.getWorldPosition(O); cam.getWorldDirection(Dv); if (me.driveBy) gp.set(me.x, 1.3, me.z).addScaledVector(Dv, 1.2); else vmToWorld(gun.userData.muzzle.getWorldPosition(gp)); emitFlame(gp, Dv, 2);
   if (flashL.intensity < 40) { flashL.position.copy(gp).addScaledVector(Dv, 2); flashL.distance = 18; flashL.intensity = 35; }
   // who is in the cone (about 14 degrees either side, 9 m), with nothing solid between
   const hits = [], fx = now() - flHitT > 220; if (fx) flHitT = now();
@@ -451,6 +451,31 @@ function fireFlame() {
   for (const c of W2cars()) { const d = Math.hypot(c.x - O.x, c.z - O.z); if (d < W.range && tmp.set(c.x - O.x, 0, c.z - O.z).normalize().dot(tmp2.set(Dv.x, 0, Dv.z).normalize()) > .93) carHit(c, 3, tmp.set(c.x, 1, c.z)); }
 }
 const tmp2 = new THREE.Vector3(), W2cars = () => W.cars.filter(c => !c.dead && c.obj);
+/* ---------- pings: G marks a spot, or the enemy you are looking at, for your team only, with the distance ---------- */
+const pings = [], pingSeen = new Set(); let pingN = 0, pingT = 0;
+function addPing(key, x, y, z, k, who) {
+  if (pingSeen.has(key)) return; pingSeen.add(key); if (pingSeen.size > 200) pingSeen.delete(pingSeen.values().next().value);
+  const el = document.createElement('div'); el.className = 'pg' + (k ? ' en' : ''); el.append(document.createElement('b'), document.createElement('i'), document.createElement('small')); el.lastChild.textContent = who || '';
+  $('pings').append(el); pings.push({ x, y, z, k, t0: now(), el }); if (pings.length > 8) { pings[0].el.remove(); pings.shift(); }
+  tone(k ? 1250 : 990, .08, .07, 'square'); tone(k ? 1660 : 1320, .12, .05, 'square', 0, 0, .08);
+}
+function doPing() {
+  if (!me.alive || now() - pingT < 350) return; pingT = now();
+  cam.getWorldPosition(O); cam.getWorldDirection(Dv);
+  let best = null, bd = .0035;   // an enemy within ~5 degrees of the crosshair, in sight
+  for (const t of targets()) { const tv = new THREE.Vector3(t.x - O.x, (t.y || 0) + 1.2 - O.y, t.z - O.z), L = tv.length(); if (L > 400) continue; tv.divideScalar(L); const a = 1 - tv.dot(Dv); if (a < bd && rayWorld(O, tv, L).t > L - .6) { bd = a; best = t; } }
+  let P, k = 0; if (best) { P = new THREE.Vector3(best.x, (best.y || 0) + 2.1, best.z); k = 1; } else { const w = rayWorld(O, Dv.clone(), 400); P = O.clone().addScaledVector(Dv, Math.max(1, Math.min(w.t, 400) - .3)); }
+  pingN++; const r2 = v => Math.round(v * 100) / 100; me.pg = [pingN, r2(P.x), r2(P.y), r2(P.z), k, Date.now()]; addPing('me:' + pingN, P.x, P.y, P.z, k, '');
+}
+function pingsUpdate() {
+  const w = innerWidth, h = innerHeight;
+  for (let i = pings.length - 1; i >= 0; i--) {
+    const p = pings[i], age = (now() - p.t0) / 1000; if (age > 7) { p.el.remove(); pings.splice(i, 1); continue; }
+    tmp.set(p.x, p.y, p.z).project(cam); let x = (tmp.x * .5 + .5) * w, y = (-tmp.y * .5 + .5) * h; if (tmp.z > 1) { x = w - x; y = h - 30; }   // behind you: pinned to the bottom edge
+    x = clamp(x, 30, w - 30); y = clamp(y, 50, h - 20); p.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`; p.el.style.opacity = age > 6 ? 7 - age : 1;
+    p.el.firstChild.textContent = (p.k ? '적 · ' : '') + Math.round(Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z)) + 'm';
+  }
+}
 /* ---------- knife ---------- */
 function melee() {
   const W = WEAPONS[2]; me.cool = W.cool; me.swing = 1; me.ml++; me.prot = 0; me.sh = me.sh;
@@ -712,7 +737,7 @@ function crashSound(k, pan, vol = 1) {   // recorded crashes only
   play(k > .7 ? ['x_crash_glass', 'x_crash_big'] : k > .3 ? 'x_crash_big' : 'x_crash_small', { vol: Math.min(1.3, (.35 + k) * vol), pan, rate: k > .3 ? .92 + Math.random() * .16 : 1, jit: .04 });
 }
 /* ---------- car damage: shots and crashes add up (mine + the opponent's), at CAR_HP the car blows up ---------- */
-const CAR_HP = 260;
+const CAR_HP = 650;
 const rawDmg = c => { let s = (me.cd[c.i] || 0) + c.env; for (const r of remotes.values()) s += num(r.cd && r.cd[c.i]); return s; };
 const carDmg = c => rawDmg(c) - c.base;
 const exLight = flashL;   // muzzle flashes and blasts share one light: fewer lights for every surface to shade
@@ -1105,7 +1130,7 @@ function warSounds(t) {
 function sendState() {
   if (!Rm) return; const r2 = v => Math.round(v * 100) / 100, WP = WEAPONS[me.w];
   Rm.presence({ v: 1, n: myName, c: myColor, p: [r2(me.x), r2(me.y), r2(me.z)], r: [r2(me.yaw), r2(me.pitch)], hp: Math.round(me.hp), al: me.alive ? 1 : 0, d: me.d, kb: me.kb || '', k: me.k, sh: me.sh, sd: me.sd, ht: Object.entries(me.ht).slice(-16), rd: me.rd, w: me.w,
-    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-24), hm: raid.hm && raid.hm.c === raid.c ? raid.hm : 0 }).catch(() => {});
+    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, pg: me.pg || 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-24), hm: raid.hm && raid.hm.c === raid.c ? raid.hm : 0 }).catch(() => {});
 }
 const gone = [0, 0];
 function teamScores() { const s = [gone[0], gone[1]]; if (me.tm >= 0) s[me.tm] += me.k; for (const r of remotes.values()) if (r.tm >= 0) s[r.tm] += r.k || 0; return s; }
@@ -1132,6 +1157,7 @@ function processRoom() {
     if (q.hm && typeof q.hm === 'object' && q.hm.c === raid.c && Array.isArray(q.hm.h)) for (const e of q.hm.h.slice(0, 8)) if (Array.isArray(e)) addHunt(p.peer + ':' + num(e[0]), num(e[1]), num(e[2]), num(e[3]));
     const ks = num(q.ks); if (r.lastKs === undefined) r.lastKs = ks; else if (ks !== r.lastKs) { if (ks > r.lastKs && STREAK[ks] && ks >= 5) feed(name + ' · ' + STREAK[ks][0] + ' (' + ks + '연속 킬)', mate(r) ? 'k' : 'x'); r.lastKs = ks; }
     if (Array.isArray(q.hl)) for (const e of q.hl) { if (!Array.isArray(e)) continue; const h = heals[num(e[0]) | 0], wl = num(e[1]); if (h && wl > h.taken && Date.now() - wl < HEAL_BACK) h.taken = wl; }
+    if (Array.isArray(q.pg) && mate(r) && Date.now() - num(q.pg[5]) < 6000) addPing(p.peer + ':' + num(q.pg[0]), num(q.pg[1]), num(q.pg[2]), num(q.pg[3]), num(q.pg[4]), name);
     const hn = num(q.hn); if (r.lastHn === undefined) r.lastHn = hn; else if (hn > r.lastHn) { r.lastHn = hn; horn(r.x, r.z); }
     if (num(q.ad) && num(q.ad) === drop.c && !drop.claimed && drop.landed) { drop.claimed = true; feed(name + '님이 보급품(' + drop.prize.name + ')을 챙겼어요', 'x'); }
     r.al = al; r.k = num(q.k); r.w = clamp(num(q.w) | 0, 0, WEAPONS.length - 1); r.av.userData.setWeapon(r.w);
@@ -1220,6 +1246,7 @@ function drawMap() {
   for (const r of remotes.values()) { if (r.mate && r.al) { x.fillStyle = r.col; x.beginPath(); x.arc(r.x - me.x, r.z - me.z, 3.5, 0, 6.29); x.fill(); continue; } const a = 1 - (t - r.ping) / 2500; if (a > 0) { x.globalAlpha = a; x.fillStyle = r.col; x.beginPath(); x.arc(r.x - me.x, r.z - me.z, 4.5, 0, 6.29); x.fill(); x.globalAlpha = a * .4; x.beginPath(); x.arc(r.x - me.x, r.z - me.z, 4.5 + (1 - a) * 14, 0, 6.29); x.strokeStyle = r.col; x.lineWidth = 1.5; x.stroke(); } }
   x.globalAlpha = 1; if (!remotes.size) for (const d of dummies) if (d.al) { x.fillStyle = '#cbd2dc'; x.fillRect(d.x - me.x - 2, d.z - me.z - 2, 4, 4); }
   for (const r of rings) if (r.visible) { x.strokeStyle = 'rgba(255,48,32,' + (.5 + .4 * Math.sin(t / 120)) + ')'; x.lineWidth = 2.5 / sc; x.beginPath(); x.arc(r.position.x - me.x, r.position.z - me.z, RAID.R, 0, 6.29); x.stroke(); x.fillStyle = 'rgba(255,48,32,.18)'; x.fill(); }
+  for (const p of pings) { const a = 4 / sc; x.save(); x.translate(p.x - me.x, p.z - me.z); x.rotate(Math.PI / 4); x.fillStyle = p.k ? '#ff4d3d' : '#ffc531'; x.fillRect(-a / 2, -a / 2, a, a); x.restore(); }
   for (const h of heals) if (!h.taken) { const a = 2.2 / sc; x.fillStyle = '#3ddc84'; x.fillRect(h.x - me.x - a * 1.5, h.z - me.z - a / 2, a * 3, a); x.fillRect(h.x - me.x - a / 2, h.z - me.z - a * 1.5, a, a * 3); }
   if (drop.obj && drop.obj.visible) { const s2 = 7 / sc * (1 + .25 * Math.sin(t / 150)); x.fillStyle = '#ffc531'; x.strokeStyle = '#000'; x.lineWidth = 1 / sc; x.fillRect(drop.P.x - me.x - s2 / 2, drop.P.z - me.z - s2 / 2, s2, s2); x.strokeRect(drop.P.x - me.x - s2 / 2, drop.P.z - me.z - s2 / 2, s2, s2); }
   x.restore(); x.fillStyle = me.tm >= 0 ? TEAMC[me.tm] : '#f3f1ec'; x.beginPath(); x.moveTo(c, c - 8); x.lineTo(c + 6, c + 6); x.lineTo(c, c + 3); x.lineTo(c - 6, c + 6); x.fill();
@@ -1240,7 +1267,7 @@ function hud() {
   else { $('sMeN').textContent = myName; $('sMeK').textContent = practiceK; $('sOpK').textContent = '–'; $('sOpN').textContent = '연습 표적'; sc.style.setProperty('--mc', '#f3f1ec'); sc.style.setProperty('--oc', '#cbd2dc'); sc.dataset.mine = ''; $('goal').textContent = 'PRACTICE'; }
   const sp = (7 + Math.hypot(me.vx, me.vz) * 1.6 + (me.ground ? 0 : 10)) * [1, .75, .55][me.st];
   crossEls[0].style.transform = `translateY(${-sp - 9}px)`; crossEls[1].style.transform = `translateY(${sp}px)`; crossEls[2].style.transform = `translateX(${-sp - 9}px)`; crossEls[3].style.transform = `translateX(${sp}px)`;
-  $('cross').style.opacity = !me.alive || me.car ? 0 : WP.scope ? 1 - adsK : 1; $('scope').style.opacity = WP.scope && adsK > .8 ? 1 : 0; $('adsdot').style.opacity = me.alive && !me.car && !WP.scope && !WP.melee && !WP.throwable ? clamp((adsK - .3) / .5, 0, 1) : 0;
+  $('cross').style.opacity = !me.alive ? 0 : me.car ? .85 : WP.scope ? 1 - adsK : 1; $('scope').style.opacity = WP.scope && adsK > .8 ? 1 : 0; $('adsdot').style.opacity = me.alive && !me.car && !WP.scope && !WP.melee && !WP.throwable ? clamp((adsK - .3) / .5, 0, 1) : 0;
 }
 
 /* ---------- loop ---------- */
@@ -1255,7 +1282,14 @@ function frame() {
     processRoom();
     const WP = WEAPONS[me.w];
     if (!me.alive && me.car) exitCar(true); if (!me.alive && me.ride) me.ride = null;
-    if (me.alive && me.car) carStep(dt, t);
+    if (me.alive && me.car) { carStep(dt, t);
+      // drive-by: shoot from the driver's window with whatever is in hand (hip fire); the car never blocks its own driver's shots
+      me.cool -= dt; if (me.reload > 0) { me.reload -= dt; if (me.reload <= 0) { me.reload = 0; me.ammo = WP.mag; } }
+      if (firing && !roundOver && me.cool <= 0 && me.reload <= 0 && me.ammo > 0 && !WP.melee && !WP.throwable) {
+        const rb = me.car.box, rt = rb.t; rb.t = -9; me.driveBy = true;
+        try { if (WP.flame) fireFlame(); else fire(); } finally { rb.t = rt; me.driveBy = false; } if (!WP.auto) firing = false;
+      } else if (firing && (WP.melee || WP.throwable)) firing = false;
+    }
     else if (me.alive) {
       const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), len = Math.hypot(f, s) || 1, shift = keys.ShiftLeft || keys.ShiftRight;
       const wasSprint = me.sprint; me.sprint = shift && f > 0 && me.st === 0 && !ads && !me.swim && me.ground;
@@ -1421,7 +1455,7 @@ function frame() {
   vmRoot.position.copy(cam.position); vmRoot.quaternion.copy(cam.quaternion);
   if (vmRoot.visible) { const fp = WEAPONS[me.w].fp; fpBody.position.set(fp[0], fp[1], fp[2]); fpBody.rotation.y = fp[3]; vmRoot.updateMatrixWorld(true); vmCam.position.copy(cam.position); vmCam.quaternion.copy(cam.quaternion); fpBody.userData.update(dt, gun, cam.quaternion, fpArgs); }
   sky.position.copy(cam.position);
-  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); dropUpdate(t); healsUpdate(t); flameUpdate(dt); flares(t, dt); debrisUpdate(dt);
+  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); dropUpdate(t); healsUpdate(t); flameUpdate(dt); pingsUpdate(); flares(t, dt); debrisUpdate(dt);
   world.update(t / 1000, dt, cam.position);
   const ts = 120 / Q.sh, sx = Math.round(cam.position.x / ts) * ts, sz = Math.round(cam.position.z / ts) * ts;
   sun.target.position.set(sx, cam.position.y, sz); sun.position.set(sx + sunDir.x * 450, cam.position.y + sunDir.y * 450, sz + sunDir.z * 450);
@@ -1445,11 +1479,11 @@ function lock() { try { const p = cv.requestPointerLock(); if (p && p.catch) p.c
 document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === cv; if (playing && !roundOver) $('pause').classList.toggle('hide', locked); if (!locked) { firing = false; ads = false; } });
 document.addEventListener('pointerlockerror', () => { if (playing && !freeLook) { freeLook = true; $('pause').classList.add('hide'); feed('마우스 잠금이 막혀서 자유 시점으로 바꿨어요', 'x'); } });
 document.addEventListener('mousemove', e => { if (!playing || !(locked || freeLook)) return; if (e.movementX || e.movementY) lastMouseT = now(); const k = sens * cam.fov / 75; me.yaw -= e.movementX * k; me.pitch = clamp(me.pitch - e.movementY * k, -1.45, 1.45); });
-cv.addEventListener('mousedown', e => { if (!playing) return; if (!locked && !freeLook) { lock(); return; } if (me.car) return; if (e.button === 0) firing = true; if (e.button === 2) ads = true; });
+cv.addEventListener('mousedown', e => { if (!playing) return; if (!locked && !freeLook) { lock(); return; } if (e.button === 0) firing = true; if (e.button === 2 && !me.car) ads = true; });
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) ads = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { if (playing && me.alive && !me.car) { const dir = e.deltaY > 0 ? 1 : -1; let i = me.w; for (let k = 0; k < 4; k++) { i = (i + dir + 4) % 4; if (!(WEAPONS[i].throwable && me.ammos[i] <= 0)) break; } setWeapon(i); e.preventDefault(); } }, { passive: false });
-addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat && me.alive && !roundOver && !me.car) { if (me.ride) exitRide(); else { const rc = nearRide(true); if (rc) enterRide(rc); } } if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.ride) exitRide(); else if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); else { const rc = nearRide(); if (rc) enterRide(rc); } } } if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
+addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat && me.alive && !roundOver && !me.car) { if (me.ride) exitRide(); else { const rc = nearRide(true); if (rc) enterRide(rc); } } if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.ride) exitRide(); else if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); else { const rc = nearRide(); if (rc) enterRide(rc); } } } if (e.code === 'KeyG' && !e.repeat) doPing(); if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') $('board').classList.add('hide'); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing = false; });
 

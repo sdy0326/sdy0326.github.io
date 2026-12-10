@@ -123,7 +123,8 @@ details.more[open] summary::after{content:"–"}
         <div><kbd>좌클릭</kbd></div><span>사격 · <kbd>우클릭</kbd>/<kbd>F</kbd> 조준 · 조준 중 <kbd>Shift</kbd> 숨 참기</span>
         <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></div><span>저격 소총 · 권총 · 칼 · 수류탄(부활마다 3개, 팀도 다쳐요) · 휠/<kbd>Q</kbd>로 바꾸기</span>
         <div><kbd>R</kbd></div><span>재장전</span>
-        <div><kbd>E</kbd></div><span>차 타기·내리기 · 운전 <kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> · <kbd>Space</kbd> 브레이크</span>
+        <div><kbd>E</kbd></div><span>차 타기·내리기 · <kbd>F</kbd> 조수석 · 운전 <kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> · <kbd>Space</kbd> 브레이크</span>
+        <div><kbd>G</kbd></div><span>핑 · 우리 팀에게만 위치나 적을 표시 (거리 표시)</span>
         <div><kbd>Tab</kbd></div><span>점수판 (누르고 있는 동안)</span>
         <div><kbd>Esc</kbd></div><span>일시정지 (게임은 계속 진행돼요)</span>
       </div>
@@ -179,6 +180,12 @@ details.more[open] summary::after{content:"–"}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
 #cross .t,#cross .b{width:2px;height:9px;left:-1px}#cross .l,#cross .r{height:2px;width:9px;top:-1px}
 #cross.rage i,#cross.rage em{background:#ffb22e;box-shadow:0 0 6px 1px rgba(255,120,20,.9)}
+#pings{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.pg{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:3px;font:800 13px 'Barlow Condensed','Noto Sans KR',sans-serif;color:#fff;text-shadow:0 1px 3px #000;white-space:nowrap;animation:pgin .35s ease-out}
+.pg i{width:13px;height:13px;transform:rotate(45deg);border:2px solid #ffc531;background:rgba(255,197,49,.3);box-shadow:0 0 10px rgba(255,197,49,.6)}
+.pg.en i{border-color:#ff4d3d;background:rgba(255,77,61,.35);box-shadow:0 0 12px rgba(255,60,40,.8)}
+.pg.en b{color:#ff8a78}.pg small{font:600 10px 'Noto Sans KR',sans-serif;opacity:.8}
+@keyframes pgin{0%{opacity:0;margin-top:-18px}100%{opacity:1;margin-top:0}}
 #ann{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;opacity:0;white-space:nowrap}
 #ann b{display:block;font:italic 800 64px/1 'Barlow Condensed','Noto Sans KR',sans-serif;letter-spacing:.03em;color:#ffd27a;text-shadow:0 0 26px rgba(255,130,30,.65),0 3px 0 rgba(0,0,0,.6)}
 #ann small{display:block;margin-top:6px;font:700 15px 'Noto Sans KR',sans-serif;color:#fff;opacity:.9;text-shadow:0 1px 3px #000}
@@ -254,6 +261,7 @@ details.more[open] summary::after{content:"–"}
   <div id="status"></div>
   <div id="feed"></div>
   <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><em></em></div>
+  <div id="pings"></div>
   <div id="hitm"><i></i><i></i><i></i><i></i></div>
   <div id="dmgs"></div>
   <div id="kc"><b>✕</b><span><small>ELIMINATED</small><span id="kcn"></span></span></div>
