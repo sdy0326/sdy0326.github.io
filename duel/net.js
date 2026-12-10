@@ -23,40 +23,40 @@ function action(room, name) {
 const onJoin = (room, f) => room.onPeerJoin ? room.onPeerJoin(f) : room.onUserJoin(e => f(e && (e.userId || e.peerId)));
 const onLeave = (room, f) => room.onPeerLeave ? room.onPeerLeave(f) : room.onUserLeave(e => f(e && (e.userId || e.peerId)));
 
-// One shared presence channel: every peer broadcasts a small object, everyone keeps the latest per peer.
-function channel(T, roomId, onChange) {
-  const room = T.joinRoom({ appId: APP }, roomId), ch = action(room, 'p'), map = new Map();
-  let mine = null, alive = true;
-  const self = T.selfId || 'me-' + Math.random().toString(36).slice(2, 10);
-  ch.on((d, id) => { if (!id || !d || typeof d !== 'object') return; map.set(id, { peer: id, kind: 'viewer', sameTab: false, presence: d, t: performance.now() }); onChange && onChange(); });
-  onJoin(room, id => { if (mine && id) try { ch.send(mine, id); } catch (e) {} });
-  onLeave(room, id => { map.delete(id); onChange && onChange(); });
-  // keep presence fresh even when nothing changes, so late joiners and stale checks work
-  const beat = setInterval(() => { if (mine && alive) try { ch.send(mine); } catch (e) {} }, 3000);
-  return {
-    self,
-    set(o) { mine = o; if (alive) try { ch.send(o); } catch (e) {} },
-    list() {
-      const t = performance.now();
-      for (const [id, p] of map) if (t - p.t > STALE) map.delete(id);
-      return [{ peer: self, kind: 'viewer', sameTab: true, presence: mine }, ...map.values()];
-    },
-    leave() { alive = false; clearInterval(beat); map.clear(); try { room.leave(); } catch (e) {} }
-  };
-}
-
+// Everything travels over ONE Trystero room: public relays are flaky, and a second room for the
+// match often never finds the other players even when the lobby already has. Lobby presence goes
+// on action 'p'; match state goes on action 'g' tagged with the room code, sent only to peers
+// whose lobby presence says they are in that match.
 export async function makeNet() {
   const T = await lib();
-  let cbs = [];
-  const lobby = channel(T, 'lobby', () => cbs.forEach(f => { try { f(); } catch (e) {} }));
+  const room = T.joinRoom({ appId: APP }, 'lobby'), P = action(room, 'p'), G = action(room, 'g');
+  const self = T.selfId || 'me-' + Math.random().toString(36).slice(2, 10);
+  const lob = new Map(), cbs = [];
+  let mine = null, game = null;
+  const fire = () => cbs.forEach(f => { try { f(); } catch (e) {} });
+  P.on((d, id) => { if (!id || !d || typeof d !== 'object') return; lob.set(id, { peer: id, kind: 'viewer', sameTab: false, presence: d, t: performance.now() }); fire(); });
+  G.on((d, id) => { if (!id || !d || !game || d.c !== game.code || !d.s) return; game.map.set(id, { peer: id, kind: 'viewer', sameTab: false, presence: d.s, t: performance.now() });
+    const l = lob.get(id); if (l) l.t = performance.now(); });
+  onJoin(room, id => { if (mine && id) try { P.send(mine, id); } catch (e) {} });
+  onLeave(room, id => { lob.delete(id); if (game) game.map.delete(id); fire(); });
+  setInterval(() => { if (mine) try { P.send(mine); } catch (e) {} }, 3000);
+  const fresh = (map, t) => { for (const [id, p] of map) if (t - p.t > STALE) map.delete(id); };
+  const mates = g => { const out = []; for (const [id, p] of lob) if (p.presence && p.presence.room === g.code) out.push(id); for (const id of g.map.keys()) if (!out.includes(id)) out.push(id); return out; };
   return {
     p2p: true,
-    presence(o) { lobby.set(o); return Promise.resolve(); },
-    peers: () => lobby.list(),
+    presence(o) { mine = o; try { P.send(o); } catch (e) {} return Promise.resolve(); },
+    peers() { fresh(lob, performance.now()); return [{ peer: self, kind: 'viewer', sameTab: true, presence: mine }, ...lob.values()]; },
     onPeers(f) { cbs.push(f); setTimeout(f, 0); },
     async join(code) {
-      const g = channel(T, 'game-' + String(code).toLowerCase());
-      return { presence(o) { g.set(o); return Promise.resolve(); }, peers: () => g.list(), onConnection() {}, leave() { g.leave(); return Promise.resolve(); } };
+      const g = game = { code: String(code), map: new Map(), last: null };
+      const beat = setInterval(() => { if (game === g && g.last) send(g.last); }, 1000);
+      const send = o => { const to = mates(g); if (to.length) try { G.send({ c: g.code, s: o }, to); } catch (e) {} };
+      return {
+        presence(o) { g.last = o; send(o); return Promise.resolve(); },
+        peers() { fresh(g.map, performance.now()); return [{ peer: self, kind: 'viewer', sameTab: true, presence: g.last }, ...g.map.values()]; },
+        onConnection() {},
+        leave() { clearInterval(beat); if (game === g) game = null; return Promise.resolve(); }
+      };
     }
   };
 }
