@@ -1270,7 +1270,9 @@ function hud() {
   else { $('sMeN').textContent = myName; $('sMeK').textContent = practiceK; $('sOpK').textContent = '–'; $('sOpN').textContent = '연습 표적'; sc.style.setProperty('--mc', '#f3f1ec'); sc.style.setProperty('--oc', '#cbd2dc'); sc.dataset.mine = ''; $('goal').textContent = 'PRACTICE'; }
   const sp = (7 + Math.hypot(me.vx, me.vz) * 1.6 + (me.ground ? 0 : 10)) * [1, .75, .55][me.st];
   crossEls[0].style.transform = `translateY(${-sp - 9}px)`; crossEls[1].style.transform = `translateY(${sp}px)`; crossEls[2].style.transform = `translateX(${-sp - 9}px)`; crossEls[3].style.transform = `translateX(${sp}px)`;
-  $('cross').style.opacity = !me.alive ? 0 : me.car ? .85 : WP.scope ? 1 - adsK : 1; $('scope').style.opacity = WP.scope && adsK > .8 ? 1 : 0; $('adsdot').style.opacity = me.alive && !me.car && !WP.scope && !WP.melee && !WP.throwable ? clamp((adsK - .3) / .5, 0, 1) : 0;
+  $('cross').style.opacity = !me.alive ? 0 : me.car ? .85 : WP.scope ? 1 - adsK : 1; $('scope').style.opacity = WP.scope && adsK > .8 ? 1 : 0; $('adsdot').style.opacity = me.alive && !me.car && !WP.scope && !WP.melee && !WP.throwable ? clamp((adsK - .3) / .5, 0, 1) * .85 : 0;
+  // through the scope the far haze and lit windows fill the view: tone it down a little (lens tint)
+  { const sk = WP.scope ? clamp((adsK - .8) / .2, 0, 1) : 0, L = TOD === 'day' ? DAYL : NIGHTL; R.toneMappingExposure = L.exp * (1 - .28 * sk); bloom.strength = L.bloom * (1 - .65 * sk); }
 }
 
 /* ---------- loop ---------- */
