@@ -74,6 +74,7 @@ const M = makeMaterials(A.tx), ND = noiseData();
 try { A.q = (JSON.parse(localStorage.getItem('duel-field') || '{}') || {}).q || 'mid'; } catch (e) { A.q = 'mid'; }
 const world = buildWorld(scene, M, A, ND.noise);
 // the city never moves: skip recomputing its matrices every frame
+try { const seen = new Set(), tmpAdd = []; for (const r of W.breaks || []) if (!seen.has(r.kind) && !r.obj.parent) { seen.add(r.kind); scene.add(r.obj); tmpAdd.push(r.obj); } R.compile(scene, cam); for (const o of tmpAdd) o.removeFromParent(); } catch (e) {}
 { const carObjs = new Set(W.cars.map(c => c.obj)); for (const o of scene.children) if (o.isMesh && !carObjs.has(o)) { o.updateMatrix(); o.updateMatrixWorld(true); o.matrixAutoUpdate = false; } }
 world.water.material.normalMap = ND.waterNormal; world.water.material.normalScale.set(.25, .25);
 ND.waterNormal.repeat.set(60, 60); world.water.material.needsUpdate = true;
@@ -541,7 +542,7 @@ function placeCar(c) {
 function setDriven() {}
 function nearCar() { let best = null, bd = 3.4; for (const c of W.cars) { if (!c.obj || c.driver || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
 /* ---------- riding along: E next to a car someone else is driving takes a free seat; you can shoot from it ---------- */
-const SEATS = [[-.4, .1], [.4, -.95], [-.4, -.95]];   // [right, forward] from the car centre: front passenger, then the back seats
+const SEATS = [[-1.08, .05], [1.08, -1.0], [-1.08, -1.0]];   // [right, forward] from the car centre: leaning out of the front passenger window, then the back windows
 const seatPos = (c, k) => { const s = SEATS[k] || SEATS[0], ry = c.yaw; return [c.x + Math.cos(ry) * s[0] - Math.sin(ry) * s[1], c.z - Math.sin(ry) * s[0] - Math.cos(ry) * s[1]]; };
 function nearRide(any) { let best = null, bd = 3.8; for (const c of W.cars) { if (!c.obj || (!any && !c.driver) || c.driver === 'me' || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
 function enterRide(c) {
@@ -677,7 +678,7 @@ function makeEngine(mine) {
 }
 function stopEngine(e) { const t0 = AC.currentTime; for (const o of e.o) o.stop(t0 + .05); e.nz.stop(t0 + .05); if (e.n2) e.n2.stop(t0 + .05); e.pn.disconnect(); if (e.sg) { e.sg.disconnect(); e.cg.disconnect(); } }
 function engines(t) {
-  if (!AC) return; const now0 = AC.currentTime;
+  if (!AC || t - (engines.lt || 0) < 50) return; engines.lt = t; const now0 = AC.currentTime;
   for (const c of W.cars) {
     const mine = c.driver === 'me', d = mine ? 0 : Math.hypot(c.x - cam.position.x, c.z - cam.position.z), on = !!c.driver && !c.dead && d < 90;
     if (on && !c.eng) c.eng = makeEngine(mine);
@@ -1239,7 +1240,7 @@ function hud() {
   else { $('sMeN').textContent = myName; $('sMeK').textContent = practiceK; $('sOpK').textContent = '–'; $('sOpN').textContent = '연습 표적'; sc.style.setProperty('--mc', '#f3f1ec'); sc.style.setProperty('--oc', '#cbd2dc'); sc.dataset.mine = ''; $('goal').textContent = 'PRACTICE'; }
   const sp = (7 + Math.hypot(me.vx, me.vz) * 1.6 + (me.ground ? 0 : 10)) * [1, .75, .55][me.st];
   crossEls[0].style.transform = `translateY(${-sp - 9}px)`; crossEls[1].style.transform = `translateY(${sp}px)`; crossEls[2].style.transform = `translateX(${-sp - 9}px)`; crossEls[3].style.transform = `translateX(${sp}px)`;
-  $('cross').style.opacity = !me.alive || me.car ? 0 : WP.scope ? 1 - adsK : 1; $('scope').style.opacity = WP.scope && adsK > .8 ? 1 : 0;
+  $('cross').style.opacity = !me.alive || me.car ? 0 : WP.scope ? 1 - adsK : 1; $('scope').style.opacity = WP.scope && adsK > .8 ? 1 : 0; $('adsdot').style.opacity = me.alive && !me.car && !WP.scope && !WP.melee && !WP.throwable ? clamp((adsK - .3) / .5, 0, 1) : 0;
 }
 
 /* ---------- loop ---------- */
@@ -1284,7 +1285,8 @@ function frame() {
       me.spinK = clamp((me.spinK || 0) + (firing && WP.spin && !me.sprint ? dt / WP.spin : -dt / .7), 0, 1);
       me.cool -= dt; if (me.reload > 0) { me.reload -= dt; if (me.reload <= 0) { me.reload = 0; me.ammo = WP.mag; } }
       if (firing && !roundOver && me.cool <= 0 && me.reload <= 0 && !me.swim && me.stT <= 0) {
-        if (WP.melee) { melee(); firing = false; } else if (WP.throwable) { if (me.ammo > 0) throwNade(); firing = false; } else if (me.ammo > 0 && !me.sprint && (!WP.spin || me.spinK >= 1)) { if (WP.flame) fireFlame(); else fire(); if (!WP.auto) firing = false; }
+        if (WP.melee) { melee(); firing = false; } else if (WP.throwable) { if (me.ammo > 0) throwNade(); firing = false; } else if (me.ammo > 0 && !me.sprint && (!WP.spin || me.spinK >= 1)) { const rb = me.ride && me.ride.c.box, rt = rb && rb.t; if (rb) rb.t = -9;   // your own car never stops your bullets
+          try { if (WP.flame) fireFlame(); else fire(); } finally { if (rb) rb.t = rt; } if (!WP.auto) firing = false; }
       }
       const hs = Math.hypot(me.vx, me.vz); me.bob += hs * dt * (me.st === 2 ? .8 : 1.6);
       if ((me.ground || me.swim) && hs > .4) {
@@ -1301,7 +1303,7 @@ function frame() {
       me.tired = Math.max(0, me.tired - dt);
       const amp = scoped ? [.0055, .0032, .0012][me.st] * (hs > .5 ? 2.2 : 1) * (me.holding ? .12 : me.tired > 0 ? 2.4 : 1) : 0, ts = t / 1000;
       sway.x += ((Math.sin(ts * .9) + Math.sin(ts * 2.3 + 1) * .35) * amp - sway.x) * Math.min(1, dt * 6); sway.y += ((Math.sin(ts * 1.3 + 2) * .8 + Math.sin(ts * 3.1) * .25) * amp - sway.y) * Math.min(1, dt * 6);
-      cam.position.set(me.x, me.y + me.eye + (me.ground ? Math.sin(me.bob * 2) * .035 * Math.min(hs / 6, 1) : 0) - me.land * .25, me.z);
+      cam.position.set(me.x, me.y + me.eye + (me.ride ? .32 : 0) + (me.ground && !me.ride ? Math.sin(me.bob * 2) * .035 * Math.min(hs / 6, 1) : 0) - me.land * .25, me.z);
     } else {
       // death: watch your own body fall from behind
       const e = (t - me.dieT) / 1000, kr = me.killer && me.killer.r;

@@ -212,7 +212,10 @@ details.more[open] summary::after{content:"–"}
 #ddir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .6s}
 #ddir i{position:absolute;left:-32px;top:-130px;width:64px;height:18px;border-radius:50% 50% 0 0;border-top:5px solid var(--hot);filter:drop-shadow(0 0 6px var(--hot))}
 #scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0,transparent min(41vw,41vh),rgba(0,0,0,.6) min(42vw,42vh),#000 min(45vw,45vh))}
-#scope i,#scope b{position:absolute;background:rgba(0,0,0,.85)}#scope i{left:0;right:0;top:50%;height:1.5px;margin-top:-.75px}#scope b{top:0;bottom:0;left:50%;width:1.5px;margin-left:-.75px}
+#scope i,#scope b{position:absolute;background:rgba(0,0,0,.85);box-shadow:0 0 0 .5px rgba(255,255,255,.22)}
+#scope em,#adsdot{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#ff3b2e;box-shadow:0 0 0 1px rgba(0,0,0,.6),0 0 8px 2px rgba(255,60,40,.75)}
+#scope u{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;border:1.5px solid rgba(255,70,50,.55)}
+#adsdot{opacity:0;pointer-events:none}#scope i{left:0;right:0;top:50%;height:1.5px;margin-top:-.75px}#scope b{top:0;bottom:0;left:50%;width:1.5px;margin-left:-.75px}
 #msg{position:absolute;left:50%;top:58%;transform:translateX(-50%);font-size:30px;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.8);white-space:nowrap}
 /* vehicle */
 #veh{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:grid;justify-items:center;gap:6px;padding:10px 22px 10px;text-align:center}
@@ -245,7 +248,7 @@ details.more[open] summary::after{content:"–"}
 @media(max-width:600px){#mmw{width:126px;height:126px}#mm{width:120px;height:120px}#score .k{font-size:28px}#status{top:66px;font-size:12px}#hp .v,#amv{font-size:36px}}
 </style>
 <div id="hud" class="hide">
-  <div id="scope"><i></i><b></b></div>
+  <div id="scope"><i></i><b></b><u></u><em></em></div><div id="adsdot"></div>
   <div id="vig"></div>
   <div id="mmw" class="panel"><canvas id="mm" width="168" height="168"></canvas><span class="n">N</span></div>
   <div id="score"><div class="side me"><span class="n" id="sMeN">나</span><span class="k big" id="sMeK">0</span></div><div class="mid"><span class="vs">VS</span><span class="goal" id="goal">FIRST TO 100</span></div><div class="side op"><span class="k big" id="sOpK">0</span><span class="n" id="sOpN">상대</span></div></div>
