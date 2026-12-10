@@ -320,11 +320,12 @@ function respawn() {
 }
 
 /* ---------- physics ---------- */
-function groundAt(x, z, y) { let g = H(x, z); for (const b of W.boxes) if (b.t > g && y >= b.t - .4 && x > b.x0 - .15 && x < b.x1 + .15 && z > b.z0 - .15 && z < b.z1 + .15) g = b.t; return g; }
+const _ga = [], _co = [], _cc = [];
+function groundAt(x, z, y) { let g = H(x, z); for (const b of W.near(x - .2, z - .2, x + .2, z + .2, false, _ga)) if (b.t > g && y >= b.t - .4 && x > b.x0 - .15 && x < b.x1 + .15 && z > b.z0 - .15 && z < b.z1 + .15) g = b.t; return g; }
 function collide() {
   const R0 = me.st === 2 ? .35 : .4, feet = me.y, head = me.y + HEAD[me.st];
   for (const c of W.circles) { const dx = me.x - c.x, dz = me.z - c.z, d = Math.hypot(dx, dz), m = R0 + c.r; if (d < m && d > 1e-4) { me.x = c.x + dx / d * m; me.z = c.z + dz / d * m; } }
-  for (const b of W.boxes) {
+  for (const b of W.near(me.x - .6, me.z - .6, me.x + .6, me.z + .6, false, _co)) {
     if (feet >= b.t - .35 || head <= b.b) continue; const cx = clamp(me.x, b.x0, b.x1), cz = clamp(me.z, b.z0, b.z1), dx = me.x - cx, dz = me.z - cz, d = Math.hypot(dx, dz);
     if (d >= R0) continue; if (d > 1e-4) { me.x = cx + dx / d * R0; me.z = cz + dz / d * R0; continue; }
     const p = [me.x - b.x0, b.x1 - me.x, me.z - b.z0, b.z1 - me.z], i = p.indexOf(Math.min(...p));
@@ -542,7 +543,7 @@ function nearCar() { let best = null, bd = 3.4; for (const c of W.cars) { if (!c
 /* ---------- riding along: E next to a car someone else is driving takes a free seat; you can shoot from it ---------- */
 const SEATS = [[-.4, .1], [.4, -.95], [-.4, -.95]];   // [right, forward] from the car centre: front passenger, then the back seats
 const seatPos = (c, k) => { const s = SEATS[k] || SEATS[0], ry = c.yaw; return [c.x + Math.cos(ry) * s[0] - Math.sin(ry) * s[1], c.z - Math.sin(ry) * s[0] - Math.cos(ry) * s[1]]; };
-function nearRide() { let best = null, bd = 3.4; for (const c of W.cars) { if (!c.obj || !c.driver || c.driver === 'me' || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
+function nearRide(any) { let best = null, bd = 3.8; for (const c of W.cars) { if (!c.obj || (!any && !c.driver) || c.driver === 'me' || c.dead) continue; const d = Math.hypot(c.x - me.x, c.z - me.z) - (c.L / 2 - 1); if (d < bd && Math.abs(me.y) < 1) { bd = d; best = c; } } return best; }
 function enterRide(c) {
   const taken = new Set([...remotes.values()].filter(r => r.al && r.q && num(r.q.ps, -1) === c.i).map(r => num(r.q.se)));
   const k = [0, 1, 2].find(i => !taken.has(i)); if (k === undefined) { feed('자리가 없어요', 'x'); return; }
@@ -573,8 +574,8 @@ function exitCar(dead) {
 /* ---------- props a car can smash through (barriers, sandbags, wire, guardrails) ---------- */
 const BRK = { light: { min: 5, topple: 1, slow: .8, dmg: 6 }, tl: { min: 5, topple: 1, slow: .8, dmg: 6 }, vend: { min: 5, push: 4, up: 1.5, spin: 2.5, slow: .75, dmg: 8 }, bar: { min: 6, push: 3, up: 1.2, spin: 1.6, slow: .7, dmg: 10 }, sand: { min: 4, push: 4, up: 2, spin: 3, slow: .8, dmg: 5 }, wire: { min: 3, push: 3, up: 1.5, spin: 4, slow: .92, dmg: 0 }, rail: { min: 4, push: 7, up: 3, spin: 5, slow: .86, dmg: 3 } };
 const myBreaks = [], flying = [], tmpQ = new THREE.Quaternion();
-const rmBox = b => { b._ray = W.rayBoxes.includes(b); for (const L of [W.boxes, W.rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); } };
-const addBox = b => { if (!W.boxes.includes(b)) W.boxes.push(b); if (b._ray && !W.rayBoxes.includes(b)) W.rayBoxes.push(b); };
+const rmBox = b => { W.boxV = (W.boxV || 0) + 1; b._ray = W.rayBoxes.includes(b); for (const L of [W.boxes, W.rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); } };
+const addBox = b => { W.boxV = (W.boxV || 0) + 1; if (!W.boxes.includes(b)) W.boxes.push(b); if (b._ray && !W.rayBoxes.includes(b)) W.rayBoxes.push(b); };
 function breakProp(rec, dir, speed, net) {
   if (!rec || rec.broken) return; rec.broken = now(); rec.wall = net || Date.now(); if (!net) { myBreaks.push([rec.id, rec.wall]); if (myBreaks.length > 40) myBreaks.shift(); }
   for (const b of rec.boxes) rmBox(b);
@@ -608,7 +609,7 @@ function carCollide(c) {
   let px = 0, pz = 0, hit = 0; const f = carFwd(c), fx = f.x, fz = f.z, R0 = c.Wd / 2 + .05;
   for (const o of [-c.L / 2 + R0, 0, c.L / 2 - R0]) {
     let x = c.x + fx * o, z = c.z + fz * o;
-    for (const b of W.boxes) {
+    for (const b of W.near(x - R0 - .1, z - R0 - .1, x + R0 + .1, z + R0 + .1, false, _cc).slice()) {
       if (b === c.box || b.t < .3 || b.b > 1.2) continue; const cx = clamp(x, b.x0, b.x1), cz = clamp(z, b.z0, b.z1), dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
       if (d >= R0) continue;
       if (b.brk && Math.abs(c.v) > Math.min(...b.brk.map(r => (BRK[r.kind] || BRK.rail).min))) { const sp = c.v; for (const r of b.brk) { const K = BRK[r.kind] || BRK.rail; breakProp(r, new THREE.Vector3(fx * Math.sign(sp), 0, fz * Math.sign(sp)), sp); c.v *= K.slow; if (K.dmg) me.cd[c.i] = Math.round((me.cd[c.i] || 0) + K.dmg); } me.shake = Math.max(me.shake, .5); continue; } let nx, nz, pen;
@@ -1359,7 +1360,7 @@ function frame() {
     if (me.throwK > 0) { const k = 1 - me.throwK, up = Math.sin(Math.min(1, k * 2.2) * Math.PI); vm.position.y += up * .14 - (k > .45 ? (k - .45) * .5 : 0); vm.position.z += (k < .35 ? k * .4 : -.3 * Math.sin((k - .35) / .65 * Math.PI)); vm.rotation.x += k < .35 ? k * 1.2 : -Math.sin((k - .35) / .65 * Math.PI) * .8; }
     fpArgs.bolt = onBolt; fpArgs.rel = rp;
     vmRoot.visible = me.alive && !me.car && !(WP.scope && adsK > .8);
-    if (!me.car) { const nc = me.alive && !me.ride ? nearCar() : null, nr = me.alive && !nc && !me.ride ? nearRide() : null; $('vhintt').textContent = me.ride ? '내리기' : nr ? '동승하기' : '차 타기'; $('vhint').classList.toggle('hide', !(nc || nr || me.ride)); $('veh').classList.add('hide'); } else $('vhint').classList.add('hide');
+    if (!me.car) { const nc = me.alive && !me.ride ? nearCar() : null, nr = me.alive && !nc && !me.ride ? nearRide() : null; $('vhintt').textContent = me.ride ? '내리기' : nr ? '동승하기' : '운전하기 · F 조수석'; $('vhint').classList.toggle('hide', !(nc || nr || me.ride)); $('veh').classList.add('hide'); } else $('vhint').classList.add('hide');
     carsUpdate(t, dt);
     for (const c of W.cars) if (c.driver && c.driver !== 'me' && c.tx !== undefined) { const k = Math.min(1, dt * 12); c.x += (c.tx - c.x) * k; c.z += (c.tz - c.z) * k; let dy = c.tyaw - c.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); c.yaw += dy * k; placeCar(c); }
     engines(t); warSounds(t); nadesUpdate(dt);
@@ -1446,7 +1447,7 @@ cv.addEventListener('mousedown', e => { if (!playing) return; if (!locked && !fr
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) ads = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { if (playing && me.alive && !me.car) { const dir = e.deltaY > 0 ? 1 : -1; let i = me.w; for (let k = 0; k < 4; k++) { i = (i + dir + 4) % 4; if (!(WEAPONS[i].throwable && me.ammos[i] <= 0)) break; } setWeapon(i); e.preventDefault(); } }, { passive: false });
-addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.ride) exitRide(); else if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); else { const rc = nearRide(); if (rc) enterRide(rc); } } } if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
+addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyF' && !e.repeat && me.alive && !roundOver && !me.car) { if (me.ride) exitRide(); else { const rc = nearRide(true); if (rc) enterRide(rc); } } if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.ride) exitRide(); else if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); else { const rc = nearRide(); if (rc) enterRide(rc); } } } if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'Digit5') { const k = WEAPONS.findIndex((W, i) => W.special && me.ammos[i] > 0); if (k >= 0) setWeapon(k); } if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') $('board').classList.add('hide'); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing = false; });
 

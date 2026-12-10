@@ -34,8 +34,9 @@ const ALLEY = [[44, 50], [-50, -44]];        // service alleys (x ranges) behind
 export const STREET = { AV, SW, CROSS, CR, CSW };
 
 export function groundKind(x, z) { for (const p of W.parks) if (x > p[0] && x < p[2] && z > p[1] && z < p[3]) return 'grass'; return 'stone'; }
+const _sa = [];
 export function surfaceAt(x, y, z) {
-  for (const b of boxes) if (y >= b.t - .25 && y <= b.t + .3 && x > b.x0 - .1 && x < b.x1 + .1 && z > b.z0 - .1 && z < b.z1 + .1) return b.m || 'stone';
+  for (const b of boxesNear(x - .2, z - .2, x + .2, z + .2, false, _sa)) if (y >= b.t - .25 && y <= b.t + .3 && x > b.x0 - .1 && x < b.x1 + .1 && z > b.z0 - .1 && z < b.z1 + .1) return b.m || 'stone';
   return groundKind(x, z);
 }
 
@@ -725,16 +726,45 @@ export function buildWorld(scene, M, A, noise) {
   };
 }
 
+/* ---- spatial grid over the collision boxes: queries look at nearby cells only. Rebuilt when the lists change
+   (props smashed or restored bump W.boxV). ---- */
+const GS = 8, grids = { b: null, r: null }; let stamp = 1;
+function gridOf(ray) {
+  const L = ray ? rayBoxes : boxes, key = L.length + ':' + (W.boxV || 0), G = grids[ray ? 'r' : 'b'];
+  if (G && G.key === key) return G;
+  const m = new Map();
+  for (const b of L) for (let i = Math.floor(b.x0 / GS); i <= Math.floor(b.x1 / GS); i++) for (let j = Math.floor(b.z0 / GS); j <= Math.floor(b.z1 / GS); j++) { const k = i * 4096 + j; let c = m.get(k); if (!c) m.set(k, c = []); c.push(b); }
+  return grids[ray ? 'r' : 'b'] = { key, m };
+}
+export function boxesNear(x0, z0, x1, z1, ray = false, out = []) {
+  const G = gridOf(ray), st = ++stamp; out.length = 0;
+  for (let i = Math.floor(x0 / GS); i <= Math.floor(x1 / GS); i++) for (let j = Math.floor(z0 / GS); j <= Math.floor(z1 / GS); j++) { const c = G.m.get(i * 4096 + j); if (c) for (const b of c) if (b._st !== st) { b._st = st; out.push(b); } }
+  return out;
+}
+W.near = boxesNear;
+
 /* ---- bullets vs world: ground plane + analytic boxes and cylinders ---- */
 const nOut = new THREE.Vector3();
+const _rw = [];
 export function rayWorld(o, d, max) {
   let best = max, n = null, m = 'stone', hb = null;
   if (d.y < -1e-6) { const t = -o.y / d.y; if (t > 0 && t < best) { best = t; n = [0, 1, 0]; } }
-  for (const B of rayBoxes) {
+  const testBox = B => {
     let t0 = 0, t1 = best, ax = -1;
     const sl = (oo, dd, lo, hi, id) => { if (Math.abs(dd) < 1e-9) return oo >= lo && oo <= hi; let a = (lo - oo) / dd, b = (hi - oo) / dd; if (a > b) [a, b] = [b, a]; if (a > t0) { t0 = a; ax = id; } if (b < t1) t1 = b; return t0 <= t1; };
-    if (sl(o.x, d.x, B.x0, B.x1, 0) && sl(o.y, d.y, B.b, B.t, 1) && sl(o.z, d.z, B.z0, B.z1, 2) && t0 > .05 && t0 < best) { best = t0; m = B.m || 'stone'; hb = B; n = ax === 0 ? [-Math.sign(d.x), 0, 0] : ax === 1 ? [0, -Math.sign(d.y), 0] : [0, 0, -Math.sign(d.z)]; }
+    if (sl(o.x, d.x, B.x0, B.x1, 0) && sl(o.y, d.y, B.b, B.t, 1) && sl(o.z, d.z, B.z0, B.z1, 2) && t0 > .05 && t0 < best) { best = t0; m = B.m || 'stone'; hb = B; n = ax === 0 ? [-Math.sign(d.x), 0, 0] : ax === 1 ? [0, -Math.sign(d.y), 0] : [0, 0, -Math.sign(d.z)]; }  };
+  const hx = Math.hypot(d.x, d.z);
+  if (hx < 1e-6) { for (const B of boxesNear(o.x - .01, o.z - .01, o.x + .01, o.z + .01, true, _rw)) testBox(B); }
+  else {
+    const G = gridOf(true), st = ++stamp; let cx = Math.floor(o.x / GS), cz = Math.floor(o.z / GS);
+    const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, ddx = Math.abs(d.x) > 1e-9 ? GS / Math.abs(d.x) : Infinity, ddz = Math.abs(d.z) > 1e-9 ? GS / Math.abs(d.z) : Infinity;
+    let tx = Math.abs(d.x) > 1e-9 ? ((cx + (sx > 0 ? 1 : 0)) * GS - o.x) / d.x : Infinity, tz = Math.abs(d.z) > 1e-9 ? ((cz + (sz > 0 ? 1 : 0)) * GS - o.z) / d.z : Infinity, tIn = 0;
+    for (let n = 0; n < 400 && tIn <= best; n++) {
+      const c = G.m.get(cx * 4096 + cz); if (c) for (const B of c) if (B._st !== st) { B._st = st; testBox(B); }
+      if (tx < tz) { tIn = tx; tx += ddx; cx += sx; } else { tIn = tz; tz += ddz; cz += sz; }
+    }
   }
+
   for (const c of rayCyl) {
     const ox = o.x - c.x, oz = o.z - c.z, A2 = d.x * d.x + d.z * d.z; if (A2 < 1e-9) continue;
     const Bq = ox * d.x + oz * d.z, Cq = ox * ox + oz * oz - c.r * c.r, D = Bq * Bq - A2 * Cq; if (D < 0) continue;
