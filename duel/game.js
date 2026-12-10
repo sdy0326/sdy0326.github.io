@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12101627';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12101627';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12101655';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12101655';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -1138,13 +1138,25 @@ function sendState() {
 }
 const gone = [0, 0];
 function teamScores() { const s = [gone[0], gone[1]]; if (me.tm >= 0) s[me.tm] += me.k; for (const r of remotes.values()) if (r.tm >= 0) s[r.tm] += r.k || 0; return s; }
+// Keep the teams even: when one side has two or more players more, the bigger side's lowest scorers move over.
+// Every client works out the same list (ordered by kills, then id), so exactly the right players switch.
+function balanceTeams() {
+  if (me.tm < 0 || roundOver || now() - (balanceTeams.t || 0) < 1000 || now() - (me.tmT || 0) < 6000) return; balanceTeams.t = now();
+  const all = [{ id: myPeer || myUid, tm: me.tm, k: me.k || 0, me: true }]; for (const r of remotes.values()) if (r.tm >= 0) all.push({ id: r.peer, tm: r.tm, k: r.k || 0 });
+  const n = [0, 0]; for (const q of all) n[q.tm]++; const big = n[0] - n[1] >= 2 ? 0 : n[1] - n[0] >= 2 ? 1 : -1;
+  if (big < 0 || me.tm !== big) return;
+  const movers = all.filter(q => q.tm === big).sort((a, b) => a.k - b.k || (a.id < b.id ? -1 : 1)).slice(0, Math.floor((n[big] - n[1 - big]) / 2));
+  if (!movers.some(q => q.me) || (me.k || 0) > 3) return;
+  me.tm = 1 - big; me.tmT = now(); if (meAv) meAv.userData.setTeam(TEAMC[me.tm]);
+  feed('팀 균형 · ' + TEAMN[me.tm] + '팀으로 옮겼어요', 'k'); tone(740, .12, .08, 'triangle'); tone(988, .12, .06, 'triangle', 0, 0, .1); sendState();
+}
 function pickTeam() {
   const n = [0, 0]; for (const r of remotes.values()) if (r.tm >= 0) n[r.tm]++;
-  me.tm = n[0] <= n[1] ? 0 : 1; if (meAv) meAv.userData.setTeam(TEAMC[me.tm]);
+  me.tm = n[0] <= n[1] ? 0 : 1; me.tmT = now(); if (meAv) meAv.userData.setTeam(TEAMC[me.tm]);
   feed(TEAMN[me.tm] + '팀에 배치됐어요', 'k'); tone(740, .12, .08, 'triangle');
 }
 function processRoom() {
-  if (!Rm) return; if (me.tm < 0 && Rm.joinedAt && now() - Rm.joinedAt > 1200) pickTeam(); const ps = Rm.peers(), seen = new Set(); const mine = ps.find(p => p.sameTab); if (mine) myPeer = mine.peer;
+  if (!Rm) return; if (me.tm < 0 && Rm.joinedAt && now() - Rm.joinedAt > 1200) pickTeam(); else if (me.tm >= 0 && Rm.joinedAt && now() - Rm.joinedAt > 4000) balanceTeams(); const ps = Rm.peers(), seen = new Set(); const mine = ps.find(p => p.sameTab); if (mine) myPeer = mine.peer;
   for (const p of ps) {
     if (p.sameTab || p.kind !== 'viewer') continue; const q = p.presence; if (!q || q.v !== 1) continue; seen.add(p.peer);
     let r = remotes.get(p.peer);
@@ -1511,7 +1523,17 @@ function start() {
   $('lobby').classList.add('hide'); $('hud').classList.remove('hide'); playing = true; if (!meAv) meAv = avatar(teamCol(me.tm)); meAv.userData.setTeam(teamCol(me.tm)); meAv.userData.tag.visible = false; meAv.visible = false; me.k = me.d = 0; practiceK = 0; respawn(); placeDummies(); lock();
   if (roomNS) { roomNS.presence({ n: myName, room: code }).catch(() => {}); doJoin(); } status();
 }
-$('join').addEventListener('click', start);
+let claudeOnly = false;
+const ghURL = () => 'https://sdy0326.github.io/duel/?room=' + encodeURIComponent(cleanCode($('code').value)) + '&name=' + encodeURIComponent($('nick').value.trim().slice(0, 12));
+$('join').addEventListener('click', () => {
+  if (!claudeOnly) return start();
+  const w = window.open(ghURL(), '_blank'); $('ghlink').href = ghURL();
+  if (!w) $('ghlink').textContent = '새 창이 막혔어요 · 여기를 눌러서 열어주세요 → sdy0326.github.io/duel';
+});
+$('here').addEventListener('click', e => { e.preventDefault(); start(); });
+for (const id of ['code', 'nick']) $(id).addEventListener('input', () => { $('ghlink').href = ghURL(); });
+// arriving from that button: the room and the name come along
+setTimeout(() => { try { const q = new URLSearchParams(location.search); if (q.get('room')) $('code').value = cleanCode(q.get('room')); if (q.get('name')) $('nick').value = q.get('name').slice(0, 12); } catch (e) {} }, 0);
 for (const id of ['nick', 'code']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
 $('resume').addEventListener('click', () => { initAudio(); $('pause').classList.add('hide'); lock(); });
 $('leave').addEventListener('click', async () => {
@@ -1533,7 +1555,7 @@ function renderOthers() {
 applyQuality($('qual').value);
 frame();
 window.__duelReady = true;
-$('join').disabled = false; $('join').textContent = '출격하기';
+$('join').disabled = false; $('join').textContent = claudeOnly ? '친구들 있는 곳으로 출격 ↗' : '출격하기';
 const C = window.claude, myUid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 let NET = null;
 function gotNet(ns) {
@@ -1544,11 +1566,11 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12101627').then(m => {
+import('./net.js?v=12101655').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
-  m.makeNet().then(ns => { NET.add(ns, true); gotNet(NET); }).catch(() => { $('ghlink').classList.remove('hide'); }).finally(done);   // direct P2P blocked (inside Claude): point friends to the open page
+  m.makeNet().then(ns => { NET.add(ns, true); gotNet(NET); }).catch(() => { claudeOnly = true; $('ghlink').href = ghURL(); $('ghlink').classList.remove('hide'); $('here').classList.remove('hide'); if (!$('join').disabled) $('join').textContent = '친구들 있는 곳으로 출격 ↗'; }).finally(done);   // direct P2P blocked (inside Claude): point friends to the open page
   if (C && C.use) C.use('room').then(ns => { if (ns) { NET.add(ns, false); gotNet(NET); } }).catch(() => {}).finally(done); else done();
 }).catch(() => {   // the combined path failed to load: plain Claude room, as before
   const fail = () => { $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
