@@ -802,7 +802,32 @@ function makeJet() {
 }
 const rings = [...Array(RAID.n)].map(() => { const m = new THREE.Mesh(new THREE.RingGeometry(RAID.R - .6, RAID.R, 48), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0, depthWrite: false, fog: false })); m.rotation.x = -Math.PI / 2; m.position.y = .2; m.visible = false; scene.add(m); return m; });
 const missiles = [], mslGeo = new THREE.CylinderGeometry(.14, .14, 2, 8), mslMat = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, metalness: .6, roughness: .4 });
+/* ---------- blackouts: a missile strike knocks the power out around it; the lights stutter, die, then flicker back ---------- */
+const BO_N = 6, BO_R = 60, boU = { value: [...Array(BO_N)].map(() => new THREE.Vector4(0, 0, 1, 1)) }, blackouts = [];
+function patchBlackout(m) {
+  if (!m || m.userData.bo) return; m.userData.bo = 1; const prev = m.onBeforeCompile;
+  m.onBeforeCompile = (sh, r) => {
+    if (prev) prev(sh, r); sh.uniforms.uBO = boU;
+    sh.vertexShader = 'varying vec2 vBW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 bw = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nbw = instanceMatrix * bw;\n#endif\nbw = modelMatrix * bw; vBW = bw.xz; }');
+    sh.fragmentShader = 'varying vec2 vBW;\nuniform vec4 uBO[' + BO_N + '];\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nfor (int i = 0; i < ' + BO_N + '; i++) { float bd = length(vBW - uBO[i].xy); totalEmissiveRadiance *= mix(uBO[i].w, 1., smoothstep(uBO[i].z * .72, uBO[i].z, bd)); }');
+  };
+  const pk = m.customProgramCacheKey.bind(m); m.customProgramCacheKey = () => pk() + '|bo'; m.needsUpdate = true;
+}
+if (world.MT) for (const k of ['lamp', 'glassLit', 'shop', 'signH', 'signV', 'vend']) patchBlackout(world.MT[k]);
+// a = seconds since the strike, b = this outage's own random number
+function boLevel(a, b) {
+  if (a < .9) return Math.sin(a * 47 + b * 10) > .15 ? .5 : 0;              // power dying: a few hard stutters
+  const out = 4 + b * 3; if (a < .9 + out) return 0;                      // dark
+  const r = a - .9 - out; if (r < 1.8) return Math.sin(r * 29 + b * 7) + Math.sin(r * 11.3) > .4 - r * .8 ? Math.min(1, .35 + r * .4) : .04;   // stuttering back
+  return -1;
+}
+function blackout(P) { blackouts.push({ x: P.x, z: P.z, t0: now(), b: Math.random() }); while (blackouts.length > BO_N) blackouts.shift(); }
+function blackoutUpdate() {
+  for (let i = blackouts.length - 1; i >= 0; i--) if (boLevel((now() - blackouts[i].t0) / 1000, blackouts[i].b) < 0) blackouts.splice(i, 1);
+  for (let i = 0; i < BO_N; i++) { const z = blackouts[i], u = boU.value[i]; if (z) u.set(z.x, z.z, BO_R, boLevel((now() - z.t0) / 1000, z.b)); else u.set(0, 0, 1, 1); }
+}
 function raidBoom(P) {
+  blackout(P);
   const d0 = Math.hypot(P.x - cam.position.x, P.y - cam.position.y, P.z - cam.position.z), pan = panOf(P.x, P.z), v = clamp(1.4 - d0 / 160, .15, 1.3);
   exFlash.position.set(P.x, 3, P.z); exFlash.scale.setScalar(26); exFlash.visible = true; exFlash.userData.t = now(); exLight.distance = 40; exLight.position.set(P.x, 4, P.z); exLight.intensity = 2200;
   burst(tmp.set(P.x, 1.5, P.z), 20, 0xff8a2a, 13, 1.6, 1.1); burst({ x: P.x, y: 2, z: P.z }, 14, 0x2a2622, 8, 2.4, 2.4); burst(tmp.set(P.x, 1, P.z), 12, 0x6a5e50, 16, .35, 1.4);
@@ -1177,7 +1202,7 @@ function frame() {
   vmRoot.position.copy(cam.position); vmRoot.quaternion.copy(cam.quaternion);
   if (vmRoot.visible) { const fp = WEAPONS[me.w].fp; fpBody.position.set(fp[0], fp[1], fp[2]); fpBody.rotation.y = fp[3]; vmRoot.updateMatrixWorld(true); vmCam.position.copy(cam.position); vmCam.quaternion.copy(cam.quaternion); fpBody.userData.update(dt, gun, cam.quaternion, fpArgs); }
   sky.position.copy(cam.position);
-  raidUpdate(t, dt); flares(t, dt); debrisUpdate(dt);
+  raidUpdate(t, dt); blackoutUpdate(); flares(t, dt); debrisUpdate(dt);
   world.update(t / 1000, dt, cam.position);
   const ts = 120 / Q.sh, sx = Math.round(cam.position.x / ts) * ts, sz = Math.round(cam.position.z / ts) * ts;
   sun.target.position.set(sx, cam.position.y, sz); sun.position.set(sx + sunDir.x * 450, cam.position.y + sunDir.y * 450, sz + sunDir.z * 450);
