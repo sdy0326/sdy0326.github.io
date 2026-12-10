@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=1210c';
-import { buildWar } from './war.js?v=1210c';
+import { wbox, wcyl, tex } from './models.js?v=12101627';
+import { buildWar } from './war.js?v=12101627';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
