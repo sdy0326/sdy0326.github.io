@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12101655';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12101655';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12102203';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12102203';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -924,7 +924,7 @@ function raidPlan(c) {
   const a = rnd() * Math.PI * 2, dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), Bd = W.bound;
   const C = new THREE.Vector3(Bd.x0 * .55 + (Bd.x1 - Bd.x0) * .55 * rnd(), 0, Bd.z0 * .6 + (Bd.z1 - Bd.z0) * .6 * rnd()), side = new THREE.Vector3(-dir.z, 0, dir.x);
   const targets = []; for (let k = 0; k < RAID.n; k++) { const s0 = (k - (RAID.n - 1) / 2) * 16, P = C.clone().addScaledVector(dir, s0).addScaledVector(side, (rnd() - .5) * 14); P.x = clamp(P.x, Bd.x0, Bd.x1); P.z = clamp(P.z, Bd.z0, Bd.z1); P.y = 0;
-    for (const b of W.boxes) if (b.t > 2.5 && P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1) { const e = [P.x - b.x0, b.x1 - P.x, P.z - b.z0, b.z1 - P.z], j = e.indexOf(Math.min(...e)); if (j === 0) P.x = b.x0 - 1.5; else if (j === 1) P.x = b.x1 + 1.5; else if (j === 2) P.z = b.z0 - 1.5; else P.z = b.z1 + 1.5; }   // into the street, not inside a building
+    for (const b of [...W.boxes, ...(W.spec.open || []).map(r => ({ x0: r[0], z0: r[1], x1: r[2], z1: r[3], t: 9 }))]) if (b.t > 2.5 && P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1) { /* walk-in buildings count as buildings too */ const e = [P.x - b.x0, b.x1 - P.x, P.z - b.z0, b.z1 - P.z], j = e.indexOf(Math.min(...e)); if (j === 0) P.x = b.x0 - 1.5; else if (j === 1) P.x = b.x1 + 1.5; else if (j === 2) P.z = b.z0 - 1.5; else P.z = b.z1 + 1.5; }   // into the street, not inside a building
     const along = P.clone().sub(C).dot(dir), launch = (RAID.lead + along - 110) / RAID.speed; targets.push({ P, launch, hit: launch + 1.5 }); }
   return { dir, C, start: C.clone().addScaledVector(dir, -RAID.lead).setY(70), targets };
 }
@@ -1566,7 +1566,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12101655').then(m => {
+import('./net.js?v=12102203').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };

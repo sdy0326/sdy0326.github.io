@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=12101655';
-import { buildWar } from './war.js?v=12101655';
+import { wbox, wcyl, tex } from './models.js?v=12102203';
+import { buildWar } from './war.js?v=12102203';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
@@ -362,66 +362,108 @@ export function buildWorld(scene, M, A, noise) {
     wreck('tank', 3, -1, .35, 7.2, 3.5, 1.9, 2.8); wreck('apc', -6.3, 71, 3.0, 6.6, 2.8, 2.3, 0);
   }
 
-  /* ---- two buildings you can walk into, one on each side of the avenue: three floors with windows to shoot from,
-     switchback stairs up to a roof behind a parapet. They replace the Blender buildings on those lots. ---- */
+  /* ---- buildings you can walk into and fight through: two to four floors with windows to shoot from, doors to the
+     street, the alley and any side street, switchback stairs up to a roof behind a parapet. Each replaces the Blender
+     building on its lot; a lot deeper than ~28 m keeps a solid back block (that part is out of reach anyway). ---- */
   {
-    const T = .3, FH = 3.6, NF = 3, RY = FH * NF;
-    const desk = new THREE.MeshStandardMaterial({ color: 0x5e4630, roughness: .7 }), crate = new THREE.MeshStandardMaterial({ color: 0x4f5536, roughness: .8 });
+    const T = .3, FH = 3.6;
+    const desk = new THREE.MeshStandardMaterial({ color: 0x5e4630, roughness: .7 }), crate = new THREE.MeshStandardMaterial({ color: 0x4f5536, roughness: .8 }), shelf = new THREE.MeshStandardMaterial({ color: 0x3b3f44, roughness: .6, metalness: .4 });
     const unsolid = b => { for (const L of [boxes, rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); } };
-    for (const [px, pz] of [[30, -45.7], [-29.5, 19.8]]) {
-      const b = SP.bld.find(b => px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && !b.ruin); if (!b) continue;
+    // lot centre, floors, wall material: both avenue sides at the middle, both sides of the north cross street, one each side in the back blocks
+    const LOTS = [[30, -45.7, 3, 'plaster'], [-29.5, 19.8, 3, 'plaster2'], [-29.5, 57, 3, 'brick'], [29.4, 61, 4, 'plaster'], [-60, -36, 2, 'plaster2'], [60, -41.6, 2, 'brick']];
+    for (const [px, pz, NF, wm] of LOTS) {
+      const b = SP.bld.find(b => px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && !b.ruin && !b.open); if (!b) continue;
       unsolid(b.box); b.open = 1; for (const [m, g] of b.geos || []) { const L = batches.get(m), i = L ? L.indexOf(g) : -1; if (i >= 0) L.splice(i, 1); }
-      const east = b.x0 > 0, fx = east ? b.x0 : b.x1, ix = east ? 1 : -1, D = b.x1 - b.x0, Wd = b.z1 - b.z0, z0 = b.z0, X = u => fx + ix * u;
-      const o0 = OFF; OFF = false;
+      const east = b.x0 > 0, fx = east ? b.x0 : b.x1, ix = east ? 1 : -1, DF = b.x1 - b.x0, D = Math.min(DF, 28), Wd = b.z1 - b.z0, z0 = b.z0, X = u => fx + ix * u, RY = FH * NF;
+      const o0 = OFF; OFF = false; const F = M[wm] || M.plaster;
       // u: depth from the street front, v: across the lot; box in those terms, drawn and solid
-      const blk = (u0, u1, v0, v1, y0, y1, m, col = true, s = 2.6, kind = 'stone') => {
+      const blk = (u0, u1, v0, v1, y0, y1, m, col = true, sc = 2.6, kind = 'stone') => {
         const xa = Math.min(X(u0), X(u1)), xb = Math.max(X(u0), X(u1)), za = z0 + Math.min(v0, v1), zb = z0 + Math.max(v0, v1);
-        if (xb - xa < .01 || zb - za < .01 || y1 - y0 < .01) return; put(wbox(xb - xa, y1 - y0, zb - za, s), m, (xa + xb) / 2, (y0 + y1) / 2, (za + zb) / 2);
+        if (xb - xa < .01 || zb - za < .01 || y1 - y0 < .01) return; put(wbox(xb - xa, y1 - y0, zb - za, sc), m, (xa + xb) / 2, (y0 + y1) / 2, (za + zb) / 2);
         if (col) solid(xa, za, xb, zb, y0 < .05 ? -1 : y0, y1, kind);
       };
       // a wall with openings: along 'v' at depth u, or along 'u' at side v; ops = [a0, a1, lo, hi] measured along the wall
       const wall = (along, at, len, fy, h, ops, m) => {
-        const cuts = [0, len, ...ops.flatMap(o => [o[0], o[1]])].sort((a, b) => a - b);
+        const cuts = [0, len, ...ops.flatMap(o => [o[0], o[1]])].sort((a, c) => a - c);
         for (let i = 0; i + 1 < cuts.length; i++) { const a = cuts[i], c = cuts[i + 1]; if (c - a < .01) continue; const mid = (a + c) / 2, op = ops.find(o => mid > o[0] && mid < o[1]);
           const spans = op ? [[0, op[2]], [op[3], h]] : [[0, h]];
           for (const [lo, hi] of spans) if (hi - lo > .01) along === 'v' ? blk(at, at + T, a, c, fy + lo, fy + hi, m) : blk(a, c, at, at + T, fy + lo, fy + hi, m); }
       };
-      const winOps = (len, fy, doors = []) => { const n = Math.max(2, Math.round(len / 3.4)), bay = len / n, ops = [];
-        for (let i = 0; i < n; i++) { const c = (i + .5) * bay; if (c < .9 || c > len - .9) continue; const d = doors.find(q => Math.abs(q - c) < bay / 2); ops.push(d !== undefined ? [c - 1.1, c + 1.1, 0, 2.6] : [c - .8, c + .8, 1.0, 2.35]); } return ops; };
-      const F = M.plaster;
+      const winOps = (len, doors = [], skip = null) => { const n = Math.max(2, Math.round(len / 3.4)), bay = len / n, ops = [];
+        for (let i = 0; i < n; i++) { const c = (i + .5) * bay; if (c < .9 || c > len - .9 || (skip && c > skip[0] && c < skip[1])) continue; const d = doors.find(q => Math.abs(q - c) < bay / 2); ops.push(d !== undefined ? [c - 1.1, c + 1.1, 0, 2.6] : [c - .8, c + .8, 1.0, 2.35]); } return ops; };
+      // which long sides face open ground (a side street or a gap): those get a door too
+      const openSide = v => !SP.bld.some(o => o !== b && o.x1 > Math.min(b.x0, b.x1) + 1 && o.x0 < Math.max(b.x0, b.x1) - 1 && (v === 0 ? Math.abs(o.z1 - b.z0) < 4 : Math.abs(o.z0 - b.z1) < 4));
+      const sideDoor = [openSide(0), openSide(1)];
+      // stairs: lane A (v 0.3-2.0) and lane B (v 2.2-3.9) along one side near the back; they switch back floor by floor
+      const us = D - T - .5, run = 7.2, laneA = [T, T + 1.7], laneB = [T + 1.9, T + 3.6], hole = [us - run - .3, us + .2];
       for (let f = 0; f < NF; f++) {
         const fy = f * FH;
-        wall('v', 0, Wd, fy, FH, winOps(Wd, fy, f === 0 ? [Wd * .25, Wd * .75] : []), F);                // street front: two doors on the ground floor
-        wall('v', D - T, Wd, fy, FH, winOps(Wd, fy, f === 0 ? [Wd * .5] : []), F);                      // back: one door
-        wall('u', 0, D, fy, FH, winOps(D, fy), F); wall('u', Wd - T, D, fy, FH, winOps(D, fy), F);     // sides
+        wall('v', 0, Wd, fy, FH, winOps(Wd, f === 0 ? [Wd * .25, Wd * .75] : []), F);                                   // street front: two doors below
+        if (DF > D + .5) wall('v', D - T, Wd, fy, FH, [], F); else wall('v', D - T, Wd, fy, FH, winOps(Wd, f === 0 ? [Wd * .5] : []), F);   // back: a door to the alley
+        wall('u', 0, D, fy, FH, winOps(D, f === 0 && sideDoor[0] ? [D * .35] : [], [hole[0] - .3, D]), F);              // side with the stairs: no windows on the stairwell
+        wall('u', Wd - T, D, fy, FH, winOps(D, f === 0 && sideDoor[1] ? [D * .35] : []), F);
       }
       for (const [along, at, len] of [['v', 0, Wd], ['v', D - T, Wd], ['u', 0, D], ['u', Wd - T, D]]) wall(along, at, len, RY, 1.05, [], F);   // roof parapet
-      // stairs: lane A (v 0.3-2.0) and lane B (v 2.2-3.9) along one side near the back; A goes up toward the street, B back again
-      const us = D - T - .5, run = 7.2, laneA = [T, T + 1.7], laneB = [T + 1.9, T + 3.6], hole = [us - run - .3, us + .2];
+      if (DF > D + .5) blk(D, DF, 0, Wd, 0, RY + .6, F, true, 2.6);   // the out-of-reach back of a deep lot stays a solid block
       const flight = (lane, fy, up) => { for (let i = 0; i < 12; i++) { const ua = up ? us - (i + 1) * .6 : us - run + i * .6, ub = ua + .6; blk(ua, ub, lane[0], lane[1], fy, fy + .3 * (i + 1), M.plaster2, true, 2.6); } };
-      flight(laneA, 0, true); flight(laneB, FH, false); flight(laneA, FH * 2, true);
-      // floors (and the roof) with the stair holes cut out: floor 1 over lane A, floor 2 over lane B, roof over lane A
-      const slab = (y, ln) => { const ys = [y - .3, y]; const parts = [[T, hole[0], T, Wd - T], [hole[1], D - T, T, Wd - T], [hole[0], hole[1], ln[1], Wd - T], [hole[0], hole[1], T, ln[0]]];
-        for (const [u0, u1, v0, v1] of parts) blk(u0, u1, v0, v1, ys[0], ys[1], MT.conc, true, 3); };
-      slab(FH, laneA); slab(FH * 2, laneB); slab(RY, laneA);
+      for (let f = 0; f < NF; f++) flight(f % 2 ? laneB : laneA, f * FH, !(f % 2));
+      // floors (and the roof) with the stair hole over the flight that arrives there
+      const slab = (y, ln) => { const parts = [[T, hole[0], T, Wd - T], [hole[1], D - T, T, Wd - T], [hole[0], hole[1], ln[1], Wd - T], [hole[0], hole[1], T, ln[0]]];
+        for (const [u0, u1, v0, v1] of parts) blk(u0, u1, v0, v1, y - .3, y, MT.conc, true, 3); };
+      for (let f = 1; f <= NF; f++) slab(f * FH, (f - 1) % 2 ? laneB : laneA);
       blk(T, D - T, T, Wd - T, -.05, .02, MT.conc, false, 3);   // ground floor
-      // rails along the open stair holes
-      const rail = (y, ln, end) => { blk(hole[0], hole[1], ln[1], ln[1] + .12, y, y + 1, MT.dark, true, 2, 'metal'); if (end === 'front') blk(hole[0] - .12, hole[0], ln[0], ln[1], y, y + 1, MT.dark, true, 2, 'metal'); };
-      rail(FH, laneA, 'back'); rail(FH * 2, laneB, 'front'); rail(RY, laneA, 'back');
-      // inside: a partition with a doorway on the upper floors, desks and crates for cover, lights under each slab
+      // rails along the open stair holes; the end where the next flight arrives stays open
+      for (let f = 1; f <= NF; f++) { const y = f * FH, ln = (f - 1) % 2 ? laneB : laneA; blk(hole[0], hole[1], ln[1], ln[1] + .12, y, y + 1, MT.dark, true, 2, 'metal'); if ((f - 1) % 2) blk(hole[0] - .12, hole[0], ln[0], ln[1], y, y + 1, MT.dark, true, 2, 'metal'); }
+      // inside: rooms and cover. Partitions with doorways split each floor (more in big floors); desks, crates and shelving
+      // to fight around; lights under each slab
+      const parts = D > 20 ? [D * .38, D * .7] : [D * .5];
       for (let f = 0; f < NF; f++) {
-        const fy = f * FH, pu = D * .45;
-        if (f > 0) { const v0 = T + 4.2, gap = (v0 + Wd - T) / 2; blk(pu, pu + .2, v0, gap - .75, fy, fy + FH - .3, M.plaster2); blk(pu, pu + .2, gap + .75, Wd - T, fy, fy + FH - .3, M.plaster2); blk(pu, pu + .2, gap - .75, gap + .75, fy + 2.3, fy + FH - .3, M.plaster2); }
-        for (let k = 0; k < 4 + (rnd() * 3 | 0); k++) {
-          const u = 2 + rnd() * (D - 12), v = T + 4.6 + rnd() * (Wd - T - 6), big = rnd() < .5;
-          if (Math.abs(u - pu) < 1.6) continue;
-          if (big) blk(u, u + 1, v, v + 1, fy, fy + 1, crate, true, 1, 'wood'); else { blk(u, u + .8, v, v + 1.6, fy + .72, fy + .78, desk, true, 1, 'wood'); blk(u + .05, u + .75, v + .05, v + 1.55, fy, fy + .72, MT.dark, false); }
+        const fy = f * FH, top = fy + FH - .3;
+        parts.forEach((pu, k) => { if (f === 0 && k === 0) return;   // ground floor stays open at the front: the shop floor
+          const v0 = T + 4.2, gapC = v0 + (Wd - T - v0) * (k % 2 ? .3 : .7); blk(pu, pu + .2, v0, gapC - .75, fy, top, M.plaster2); blk(pu, pu + .2, gapC + .75, Wd - T, fy, top, M.plaster2); blk(pu, pu + .2, gapC - .75, gapC + .75, fy + 2.3, top, M.plaster2); });
+        if (Wd > 14 && f > 0) { const vm = Wd * .62, ua = parts[parts.length - 1] + .2, ud = ua + (D - T - ua) * .45; blk(ua, ud - .75, vm, vm + .2, fy, top, M.plaster2); blk(ud + .75, D - T, vm, vm + .2, fy, top, M.plaster2); blk(ud - .75, ud + .75, vm, vm + .2, fy + 2.3, top, M.plaster2); }   // a back room with its own door
+        const nProps = Math.round(D * Wd / 70);
+        for (let k = 0; k < nProps; k++) {
+          const u = 1.8 + rnd() * (D - 4), v = T + 4.6 + rnd() * (Wd - T - 6), r = rnd();
+          if (parts.some(pu => Math.abs(u - pu) < 1.6) || (u > hole[0] - 1 && v < T + 4.4)) continue;
+          if (r < .35) blk(u, u + 1, v, v + 1, fy, fy + 1, crate, true, 1, 'wood');
+          else if (r < .5 && f === 0) blk(u, u + .6, v, v + 3, fy, fy + 1.9, shelf, true, 1, 'metal');
+          else if (r < .62) { blk(u, u + 1, v, v + 1, fy, fy + 1, crate, true, 1, 'wood'); blk(u + .1, u + .9, v + .1, v + .9, fy + 1, fy + 1.8, crate, true, 1, 'wood'); }
+          else { blk(u, u + .8, v, v + 1.6, fy + .72, fy + .78, desk, true, 1, 'wood'); blk(u + .05, u + .75, v + .05, v + 1.55, fy, fy + .72, MT.dark, false); }
         }
-        for (const [lu, lv] of [[D * .25, Wd * .6], [D * .65, Wd * .6], [D * .45, Wd * .3]]) blk(lu - .6, lu + .6, lv - .2, lv + .2, fy + FH - .36, fy + FH - .3, MT.lamp, false, 1);
+        if (f === 0) blk(1.5, 2.3, Wd * .4, Wd * .6, 0, 1.05, desk, true, 1, 'wood');   // the shop counter by the front door
+        for (const [lu, lv] of [[D * .22, Wd * .6], [D * .55, Wd * .6], [D * .8, Wd * .7], [D * .4, Wd * .3]]) blk(lu - .6, lu + .6, lv - .2, lv + .2, top - .06, top, MT.lamp, false, 1);
       }
       SP.open = SP.open || []; SP.open.push([b.x0, b.z0, b.x1, b.z1]);
       OFF = o0;
     }
+  }
+
+  /* ---- the edge of the playable area is a checkpoint line, not an invisible wall: concrete blocks and sandbags where streets leave the map ---- */
+  {
+    const o0 = OFF; OFF = false; const bag = new THREE.MeshStandardMaterial({ color: 0x7a6d4e, roughness: .95 }), B = W.bound;
+    const line = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 2.7), alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+      for (let i = 0; i < n; i++) { const t = (i + .5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, conc = i % 3 !== 2;
+        const w = conc ? 2.3 : 2.0, h = conc ? 1.05 : .8, d = conc ? .6 : 1.0; put(alongX ? wbox(w, h, d, 2) : wbox(d, h, w, 2), conc ? MT.conc : bag, x, h / 2, z);
+        if (!conc && i % 6 === 2) put(alongX ? wbox(1.6, .4, .8, 2) : wbox(.8, .4, 1.6, 2), bag, x, h + .2, z); } };
+    line(-49, B.z0 + 1.2, 49, B.z0 + 1.2); line(-49, B.z1 - 1.2, 49, B.z1 - 1.2);
+    for (const [za, zb] of [[-70.2, -53.8], [31.7, 48.2]]) { line(B.x0 + 1.2, za, B.x0 + 1.2, zb); line(B.x1 - 1.2, za, B.x1 - 1.2, zb); }
+    OFF = o0;
+  }
+
+  /* ---- skyline past the edge of the map: rows of blocks (no collision, out of reach) so the city doesn't stop at a bare plain ---- */
+  {
+    const o0 = OFF; OFF = false; const facs = [MT.fac1, MT.fac2, MT.fac3, MT.fac4, MT.fac2], ground = MT.conc;
+    const slab = (x0, z0, x1, z1) => put(wbox(x1 - x0, .2, z1 - z0, 6), ground, (x0 + x1) / 2, -.08, (z0 + z1) / 2);
+    slab(-260, -300, -108, 300); slab(108, -300, 260, 300); slab(-108, -300, 108, -134); slab(-108, 134, 108, 300);
+    // leave the avenue and the cross streets open, so they run on into the haze instead of ending at a wall
+    const block = (cx, cz, w, d) => { if (Math.abs(cx) < 15 + w / 2 || Math.abs(cz + 62) < 6 + d / 2 || Math.abs(cz - 40) < 6 + d / 2) return; const h = 18 + rnd() * rnd() * 70; put(wbox(w, h, d, 3), facs[(rnd() * facs.length) | 0], cx, h / 2, cz); };
+    for (let ring = 0; ring < 2; ring++) {
+      const R0x = 116 + ring * 34, R0z = 142 + ring * 34;
+      for (let z = -R0z; z <= R0z; z += 22 + rnd() * 8) { block(-R0x - rnd() * 8, z, 18 + rnd() * 10, 16 + rnd() * 6); block(R0x + rnd() * 8, z, 18 + rnd() * 10, 16 + rnd() * 6); }
+      for (let x = -R0x + 20; x <= R0x - 20; x += 22 + rnd() * 8) { block(x, -R0z - rnd() * 8, 16 + rnd() * 6, 18 + rnd() * 10); block(x, R0z + rnd() * 8, 16 + rnd() * 6, 18 + rnd() * 10); }
+    }
+    OFF = o0;
   }
 
   /* ---- pedestrian bridge over the avenue (a vantage point) ---- */

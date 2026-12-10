@@ -137,7 +137,7 @@ export function buildWar(scene, o) {
   }
 
   /* ---- burning floors in a few avenue-front buildings, with soot streaks up the facade ---- */
-  const cand = (W.spec && W.spec.bld || []).filter(b => b.h > 18 && Math.abs((b.z0 + b.z1) / 2) < 110 && (Math.abs(b.x0) < 17 || Math.abs(b.x1) < 17));
+  const cand = (W.spec && W.spec.bld || []).filter(b => !b.open && b.h > 18 && Math.abs((b.z0 + b.z1) / 2) < 110 && (Math.abs(b.x0) < 17 || Math.abs(b.x1) < 17));
   for (let i = 0; i < Math.min(3, cand.length); i++) {
     const b = cand.splice((rnd() * cand.length) | 0, 1)[0], nx = b.x1 < 0 ? 1 : -1, xf = nx > 0 ? b.x1 : b.x0, zf = b.z0 + (b.z1 - b.z0) * (.3 + rnd() * .4);
     const floors = Math.max(1, Math.floor((b.h - 8) / 3.4)), y = 4.6 + 3.4 * (1 + ((rnd() * (floors - 1)) | 0)) + 1.1;
