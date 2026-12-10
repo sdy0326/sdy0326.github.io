@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12102226';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12102226';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12102311';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12102311';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -220,7 +220,7 @@ function decal(p, n) { const d = decals[di++ % decals.length]; d.visible = true;
 let AC = null, NB = null, master = null, muff = null; const BUF = {};
 const SND = ('rifle0 rifle1 rifle2 rifle3 rifle4 rifle_far pistol0 pistol1 pistol2 pistol_far bolt0 bolt1 f_metalClick f_metalLatch f_cloth1 f_cloth2 f_cloth3 f_cloth4 f_clothBelt f_beltHandle1 f_dropLeather ' +
   'imp_body0 imp_body1 imp_body2 imp_dirt0 imp_dirt1 imp_dirt2 imp_metal0 imp_metal1 imp_metal2 imp_wood0 imp_wood1 imp_wood2 step_grass0 step_grass1 step_grass2 step_grass3 step_grass4 ' +
-  'step_concrete0 step_concrete1 step_concrete2 step_concrete3 step_concrete4 step_wood0 step_wood1 step_wood2 step_wood3 step_wood4 step_gravel step_leaves01 step_leaves02 step_mud02 step_stone01 v_hit1 v_hit2 v_hit3 v_hit4 v_die1 x_crash_big x_crash_glass x_crash_small x_exp_near x_exp_big1 x_exp_big2 x_exp_huge x_exp_far1 x_exp_far2 x_exp_far3 x_missile_fire x_jet x_gun_far1 x_gun_far2 x_gun_far3 x_gun_far4 x_war_loop x_fire_loop x_glass1 x_glass2 x_siren').split(' ');
+  'step_concrete0 step_concrete1 step_concrete2 step_concrete3 step_concrete4 step_wood0 step_wood1 step_wood2 step_wood3 step_wood4 step_gravel step_leaves01 step_leaves02 step_mud02 step_stone01 v_hit1 v_hit2 v_hit3 v_hit4 v_die1 x_crash_big x_crash_glass x_crash_small x_exp_near x_exp_big1 x_exp_big2 x_exp_huge x_exp_far1 x_exp_far2 x_exp_far3 x_missile_fire x_jet x_gun_far1 x_gun_far2 x_gun_far3 x_gun_far4 x_war_loop x_fire_loop x_glass1 x_glass2 x_siren x_mg_up x_mg_fire x_mg_stop x_fl_start x_fl_loop x_fl_end x_fl_ign').split(' ');
 const R5 = (n, k = 5) => [...Array(k)].map((_, i) => n + i);
 const SET = { rifle: R5('rifle'), pistol: R5('pistol', 3), cloth: ['f_cloth1', 'f_cloth2', 'f_cloth3', 'f_cloth4'], body: R5('imp_body', 3), hurt: ['v_hit1', 'v_hit2', 'v_hit3', 'v_hit4'] };
 const STEPS = { metal: ['step_concrete2', 'step_concrete4', 'step_wood1'], grass: R5('step_grass'), dirt: ['step_gravel', 'step_mud02', 'step_concrete0', 'step_concrete1'], sand: ['step_mud02', 'step_leaves02', 'step_grass1'], rock: ['step_stone01', 'step_concrete2', 'step_concrete3'],
@@ -251,12 +251,14 @@ function play(names, o = {}) {
   if (vol < .004) return;
   const src = AC.createBufferSource(); src.buffer = b; src.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - .5) * (o.jit ?? .1));
   let node = src; if (lp) { const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; node.connect(f); node = f; }
-  const g = AC.createGain(); g.gain.value = vol; node.connect(g).connect(out(pan)); src.start(AC.currentTime + delay);
+  const g = AC.createGain(); g.gain.value = vol; node.connect(g).connect(out(pan)); src.start(AC.currentTime + delay, o.off || 0); return { src, g };
 }
+/* loops recorded with 60 ms circular margins (so an mp3 decoder's start padding cannot put a click in the loop): name -> loop length in seconds */
+const LOOPR = { x_mg_fire: 2.4123, x_fl_loop: 8 };
 function voice(name, loop = true) {
   if (!AC || !BUF[name]) return null; const src = AC.createBufferSource(); src.buffer = BUF[name]; src.loop = loop; const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000;
-  const g = AC.createGain(); g.gain.value = 0; const pn = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain(); src.connect(lp).connect(g).connect(pn).connect(master); src.start(0, loop ? Math.random() * b0(name) : 0);
-  return { src, g, pn, lp, set(v, pan, cut) { const t0 = AC.currentTime; g.gain.setTargetAtTime(v, t0, .12); if (pn.pan) pn.pan.setTargetAtTime(pan || 0, t0, .12); if (cut) lp.frequency.setTargetAtTime(cut, t0, .12); }, stop(f = .5) { g.gain.setTargetAtTime(0, AC.currentTime, f / 3); setTimeout(() => { try { src.stop(); } catch (e) {} }, f * 1000 + 200); } };
+  const g = AC.createGain(); g.gain.value = 0; const pn = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain(); src.connect(lp).connect(g).connect(pn).connect(master); const L = loop && LOOPR[name]; if (L) { src.loopStart = .06; src.loopEnd = .06 + L; } src.start(0, loop ? (L ? .06 + Math.random() * L : Math.random() * b0(name)) : 0);
+  return { src, g, pn, lp, set(v, pan, cut, tau = .12) { const t0 = AC.currentTime; g.gain.setTargetAtTime(v, t0, tau); if (pn.pan) pn.pan.setTargetAtTime(pan || 0, t0, .12); if (cut) lp.frequency.setTargetAtTime(cut, t0, .12); }, stop(f = .5) { g.gain.setTargetAtTime(0, AC.currentTime, f / 3); setTimeout(() => { try { src.stop(); } catch (e) {} }, f * 1000 + 200); } };
 }
 const b0 = n => (BUF[n] ? BUF[n].duration : 1);
 function noiseHit(vol, cut, dur, pan = 0, type = 'lowpass', delay = 0) {
@@ -275,31 +277,67 @@ function shotAt(w, p, vol = 1) {
   play(SET[w ? 'pistol' : 'rifle'], { p, ref: w ? 22 : 40, sos: true, vol: vol * (1 - far * .85) });
   if (d > 50) play(w ? 'pistol_far' : 'rifle_far', { p, ref: 220, sos: true, vol: vol * (.25 + far * .9), jit: .04 });
 }
-// minigun round: a hard, short crack (no long sniper tail) layered with a low thump, so 18 a second blur into a "brrrt"
+// minigun: one recorded M134 (CC0, Freesound) -- the motor winding up, a steady firing loop, and the barrels running down after the last round.
+// Each round only marks the gun as firing; mgAudio() runs the loop. Without the recordings (still loading) it falls back to a synthetic crack.
 function mgShot(p, vol = 1) {
-  if (!AC) return; const d = p ? Math.hypot(p.x - cam.position.x, p.z - cam.position.z) : 0, v = vol * clamp(1 - d / 220, .05, 1), pan = p ? panOf(p.x, p.z) : 0, dl = p ? d / 343 : 0;
+  if (!AC) return; if (BUF.x_mg_fire) { if (!p) me.mgT = now(); return; }
+  const d = p ? Math.hypot(p.x - cam.position.x, p.z - cam.position.z) : 0, v = vol * clamp(1 - d / 220, .05, 1), pan = p ? panOf(p.x, p.z) : 0, dl = p ? d / 343 : 0;
   noiseHit(.42 * v, 2600 - Math.min(1800, d * 12), .05, pan, 'bandpass', dl); noiseHit(.3 * v, 380, .07, pan, 'lowpass', dl); tone(118 + Math.random() * 14, .05, .14 * v, 'square', 70, pan, dl);
   play(SET.pistol, { p, ref: 22, sos: !!p, vol: .22 * vol, rate: 1.7, jit: .08 });
 }
-// the spin motor: a whine that climbs while the barrels wind up, plus a mechanical rattle while they turn
+let mgV = null, mgRV = null, mgOn = false, mgROn = null, mgUp = null, mgK0 = 0, mgFired = false;
+function mgAudio() {
+  if (!AC || !BUF.x_mg_fire) return; const t = now();
+  // mine
+  const mine = me.alive && me.mgT > 0 && t - me.mgT < 130;
+  if (mine && !mgV) mgV = voice('x_mg_fire');
+  if (mgV) mgV.set(mine ? .62 : 0, 0, 20000, mine ? .012 : .025);
+  if (!mine && mgOn) play('x_mg_stop', { vol: .62, jit: .03 });
+  if (mine) mgFired = true; mgOn = mine;
+  // the loudest other minigun that is firing
+  let best = null, bv = 0;
+  for (const r of remotes.values()) if (r.w === 4 && r.mgT && t - r.mgT < 320) { const d = Math.hypot(r.x - cam.position.x, r.z - cam.position.z), v = .62 * 30 / (30 + d); if (v > bv) { bv = v; best = r; } }
+  if (best && !mgRV) mgRV = voice('x_mg_fire');
+  if (best) { const d = Math.hypot(best.x - cam.position.x, best.z - cam.position.z); mgRV.set(bv, panOf(best.x, best.z), d > 25 ? clamp(20000 - d * 55, 700, 20000) : 20000, .02); }
+  else if (mgRV) mgRV.set(0, 0, 0, .025);
+  if (mgROn && (!best || best !== mgROn)) { const r = mgROn; play('x_mg_stop', { p: { x: r.x, y: (r.y || 0) + 1.3, z: r.z }, ref: 30, vol: .62, jit: .03 }); }
+  mgROn = best;
+}
+// the spin motor: the recorded wind-up when the barrels start turning, a quiet synthetic whine while they turn without firing
 let mgMotor = null;
 function mgMotorUpdate() {
-  if (!AC) return; const k = me.w === 4 && me.alive ? (me.spinK || 0) : 0;
+  if (!AC) return; const k = me.w === 4 && me.alive ? (me.spinK || 0) : 0, rec = !!BUF.x_mg_up;
+  if (rec && k > mgK0 && mgK0 < .05 && !mgUp) { mgUp = play('x_mg_up', { vol: .55, rate: 1.2, off: .3, jit: .02 }); mgFired = false; }
+  if (mgUp && k < mgK0 && k < .9) { const u = mgUp; mgUp = null; try { u.g.gain.setTargetAtTime(0, AC.currentTime, .04); } catch (e) {} }
+  if (k <= .02) mgUp = null;
+  if (rec && mgK0 >= .99 && k < mgK0 && !mgOn && !mgFired) play('x_mg_stop', { vol: .4, off: .08, jit: .03 });   // spun up, never fired: just the run-down
+  if (k < .99) mgFired = mgFired && k > .02;
+  mgK0 = k;
   if (!mgMotor && k > .02) { const o = AC.createOscillator(), o2 = AC.createOscillator(), f = AC.createBiquadFilter(), g = AC.createGain(); o.type = 'sawtooth'; o2.type = 'square'; f.type = 'lowpass'; f.frequency.value = 1400; g.gain.value = 0;
     o.connect(f); o2.connect(f); f.connect(g).connect(master); o.start(); o2.start(); mgMotor = { o, o2, g }; }
-  if (mgMotor) { const t0 = AC.currentTime; mgMotor.o.frequency.setTargetAtTime(70 + k * 230, t0, .05); mgMotor.o2.frequency.setTargetAtTime(35 + k * 115, t0, .05); mgMotor.g.gain.setTargetAtTime(k * .05, t0, .06);
+  if (mgMotor) { const t0 = AC.currentTime; mgMotor.o.frequency.setTargetAtTime(70 + k * 230, t0, .05); mgMotor.o2.frequency.setTargetAtTime(35 + k * 115, t0, .05); mgMotor.g.gain.setTargetAtTime(k * (rec ? (mgOn ? 0 : .022) : .05), t0, .06);
     if (k <= .02 && me.w !== 4) { mgMotor.g.gain.setTargetAtTime(0, t0, .1); const m = mgMotor; mgMotor = null; setTimeout(() => { try { m.o.stop(); m.o2.stop(); } catch (e) {} }, 600); } }
+  mgAudio();
 }
-// flamethrower: a pressurised roar (filtered noise) with a soft 'fwoomp' when it lights and a puff when it stops
-let flRoar = null, flOn = false;
-function flameRoar(on, vol = 1, pan = 0) {
-  if (!AC) return;
+// flamethrower: a recorded flamethrower (CC0, Freesound) -- valve hiss and ignition, the roar as a loop, the hiss as the valve shuts.
+// Falls back to a filtered-noise roar while the recordings load.
+let flRoar = null, flRec = null, flOn = false;
+function flameRoar(on, vol = 1, pan = 0, cut = 20000) {
+  if (!AC) return; const t0 = AC.currentTime;
+  if (on) flameRoar.lv = vol; const ev = on ? vol : (flameRoar.lv || .5);
+  if (BUF.x_fl_loop) {
+    if (!flRec) flRec = voice('x_fl_loop');
+    if (on && !flOn) { play('x_fl_start', { vol: .85 * ev, pan, jit: .05 }); play('x_fl_ign', { vol: .4 * ev, pan, jit: .08 }); }
+    if (!on && flOn) play('x_fl_end', { vol: .8 * ev, pan, jit: .05 });
+    flOn = on; flRec.set(on ? .9 * vol : 0, pan, cut, on ? .03 : .07);
+    if (flRoar) flRoar.g.gain.setTargetAtTime(0, t0, .1);
+    return;
+  }
   if (!flRoar) { const n = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate), d = n.getChannelData(0); let b = 0; for (let i = 0; i < d.length; i++) { b = b * .97 + (Math.random() * 2 - 1) * .03; d[i] = b * 6 + (Math.random() * 2 - 1) * .25; }
     const src = AC.createBufferSource(); src.buffer = n; src.loop = true; const bp = AC.createBiquadFilter(); bp.type = 'lowpass'; bp.frequency.value = 900; const g = AC.createGain(); g.gain.value = 0;
     const pn = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain(); src.connect(bp).connect(g).connect(pn).connect(master); src.start(); flRoar = { bp, g, pn }; }
-  const t0 = AC.currentTime;
-  if (on && !flOn) { noiseHit(.5 * vol, 260, .35, pan); tone(70, .3, .12 * vol, 'sine', 40, pan); }
-  if (!on && flOn) noiseHit(.22 * vol, 500, .2, pan);
+  if (on && !flOn) { noiseHit(.5 * ev, 260, .35, pan); tone(70, .3, .12 * ev, 'sine', 40, pan); }
+  if (!on && flOn) noiseHit(.22 * ev, 500, .2, pan);
   flOn = on; flRoar.g.gain.setTargetAtTime(on ? .55 * vol : 0, t0, on ? .04 : .12); flRoar.bp.frequency.setTargetAtTime(on ? 900 + Math.random() * 500 : 600, t0, .05); if (flRoar.pn.pan) flRoar.pn.pan.setTargetAtTime(pan, t0, .1);
 }
 function boltAt(p, own) { const o = own ? { vol: .55 } : { p, ref: 4, sos: true, vol: .8 }; play('bolt0', { ...o, delay: .33 }); play('bolt1', { ...o, delay: .78 }); }
@@ -500,7 +538,7 @@ function flameUpdate(dt) {
   // the roar of fire: mine, or the nearest burning thrower
   let vol = 0, pan = 0; if (me.fl && now() - me.fl < 150) vol = .9;
   for (const r of remotes.values()) if (r.flT && now() - r.flT < 200) { const d = Math.hypot(r.x - me.x, r.z - me.z), v = clamp(1 - d / 40, 0, 1) * .9; if (v > vol) { vol = v; pan = panOf(r.x, r.z); } }
-  if (vol > 0 && !flameV) flameV = voice('x_fire_loop'); if (flameV) flameV.set(vol * .6, pan, 6000 + vol * 12000); if ((vol > 0) !== flOn || now() - (flameRoar.t || 0) > 120) { flameRoar.t = now(); flameRoar(vol > 0, Math.max(vol, .2), pan); } if (now() - (mgMotorUpdate.t || 0) > 50) { mgMotorUpdate.t = now(); mgMotorUpdate(); }
+  if (vol > 0 && !flameV) flameV = voice('x_fire_loop'); if (flameV) flameV.set(vol * (BUF.x_fl_loop ? .3 : .6), pan, 6000 + vol * 12000); if ((vol > 0) !== flOn || now() - (flameRoar.t || 0) > 120) { flameRoar.t = now(); flameRoar(vol > 0, Math.max(vol, .2), pan, 3500 + vol * 18000); } if (now() - (mgMotorUpdate.t || 0) > 50) { mgMotorUpdate.t = now(); mgMotorUpdate(); }
 }
 function fireFlame() {
   const W = WEAPONS[me.w]; me.cool = W.cool; me.ammo--; me.fl = now(); me.prot = 0;
@@ -1287,7 +1325,7 @@ function remoteShot(r, sd) {
   r.av.userData.gun().userData.muzzle.getWorldPosition(gp); E.set(v[3], v[4], v[5]); if (E.distanceTo(gp) > 440) return;
   tracer(gp, E); if (!glassAt(E)) burst(E, 4, 0x9c8a70, 2, .3, .6);
   const f = remoteFlashes[rfi++ % remoteFlashes.length]; f.s.position.copy(gp); f.s.visible = true; f.until = now() + 50;
-  shotAt(r.w, gp, r.w ? .8 : 1); if (r.w === 0) boltAt(gp, false);
+  if (r.w === 4) r.mgT = now(); shotAt(r.w, gp, r.w ? .8 : 1); if (r.w === 0) boltAt(gp, false);
   // the bullet's path past my head: a supersonic crack when it misses close
   if (me.alive) {
     O.copy(cam.position); Dv.subVectors(E, gp); const L = Dv.length(); Dv.divideScalar(L || 1); const t = clamp(tmp.subVectors(O, gp).dot(Dv), 0, L), cd = tmp.copy(gp).addScaledVector(Dv, t).distanceTo(O);
@@ -1648,7 +1686,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12102226').then(m => {
+import('./net.js?v=12102311').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
