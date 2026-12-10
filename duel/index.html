@@ -178,6 +178,13 @@ details.more[open] summary::after{content:"–"}
 #cross{position:absolute;left:50%;top:50%;width:0;height:0;transition:opacity .1s}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
 #cross .t,#cross .b{width:2px;height:9px;left:-1px}#cross .l,#cross .r{height:2px;width:9px;top:-1px}
+#cross.rage i,#cross.rage em{background:#ffb22e;box-shadow:0 0 6px 1px rgba(255,120,20,.9)}
+#ann{position:absolute;left:50%;top:27%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;opacity:0;white-space:nowrap}
+#ann b{display:block;font:italic 800 64px/1 'Barlow Condensed','Noto Sans KR',sans-serif;letter-spacing:.03em;color:#ffd27a;text-shadow:0 0 26px rgba(255,130,30,.65),0 3px 0 rgba(0,0,0,.6)}
+#ann small{display:block;margin-top:6px;font:700 15px 'Noto Sans KR',sans-serif;color:#fff;opacity:.9;text-shadow:0 1px 3px #000}
+#ann.gold b{color:#ffe08a}#ann.red b{color:#ff8a70;text-shadow:0 0 26px rgba(255,60,30,.7),0 3px 0 rgba(0,0,0,.6)}
+#ann.on{animation:ann 2.4s ease-out forwards}
+@keyframes ann{0%{opacity:0;transform:translate(-50%,-50%) scale(1.7)}9%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-62%) scale(.96)}}
 #cross em{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
 /* hit marker: four diagonal strokes that punch in; red for the head, bigger red for a kill, amber on a vehicle */
 #hitm{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
@@ -252,8 +259,9 @@ details.more[open] summary::after{content:"–"}
   <div id="msg" class="big"></div>
   <div id="hp" class="panel"><div class="top"><span class="lbl">Health</span></div><div class="v big" id="hpv">100</div><div class="bar"><i id="hpb"></i></div><small id="stn">서 있음</small></div>
   <div id="ammo" class="panel"><span class="lbl" id="wname">저격 소총</span><div class="v"><span class="big" id="amv">5</span><span id="amh">/ 5</span></div><div id="pips"></div><small id="amk"></small></div>
-  <div id="veh" class="panel hide"><div class="spd"><span class="big" id="vspd">0</span><small>KM/H</small></div><div class="vbar"><i id="vhp"></i></div><small><kbd>W</kbd><kbd>S</kbd> 가속·후진 · <kbd>A</kbd><kbd>D</kbd> 핸들 · <kbd>Space</kbd> 브레이크 · <kbd>E</kbd> 내리기</small></div>
-  <div id="raid" class="hide"><span class="ic">!</span><span><b>공습 경보</b><small>빨간 원 밖으로 피하세요 · 팀 상관없이 맞아요</small></span><span class="big" id="raidt">10</span></div>
+  <div id="veh" class="panel hide"><div class="spd"><span class="big" id="vspd">0</span><small>KM/H</small></div><div class="vbar"><i id="vhp"></i></div><small><kbd>W</kbd><kbd>S</kbd> 가속·후진 · <kbd>A</kbd><kbd>D</kbd> 핸들 · <kbd>Space</kbd> 브레이크 · <kbd>H</kbd> 경적 · <kbd>E</kbd> 내리기</small></div>
+  <div id="ann"><b id="annb"></b><small id="anns"></small></div>
+  <div id="raid" class="hide"><span class="ic">!</span><span><b>공습 경보</b><small>어디에 떨어질지 몰라요 · 건물 안이나 엄폐물 뒤로 숨으세요</small></span><span class="big" id="raidt">10</span></div>
   <div id="kcam" class="hide"><span class="lbl" id="kct">KILLED BY</span><b id="kcn2"></b><small id="kcw"></small></div>
   <div id="board" class="hide"><div class="bh"><span class="lbl">SCOREBOARD · 100킬 먼저 딴 팀 승리</span><small id="bdcode"></small></div>
     <div class="bt"><section id="bd0" class="t0"><header><b>레드</b><span class="ts big">0</span></header><table><thead><tr><th>이름</th><th>킬</th><th>데스</th><th>K/D</th></tr></thead><tbody></tbody></table></section>

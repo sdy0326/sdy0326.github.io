@@ -313,7 +313,7 @@ function respawn() {
   if (me.car) exitCar(true);
   $('kcam').classList.add('hide'); me.killer = null;
   const s = pickSpawn(); me.x = s[0]; me.z = s[1]; me.y = groundAt(me.x, me.z, 99); me.vx = me.vz = me.vy = 0; me.hp = 100; me.alive = true; me.ammos = WEAPONS.map(W => W.mag); me.ammo = me.ammos[me.w]; me.swing = 0; me.throwK = 0; me.reload = 0; me.cool = 0; me.kb = null;
-  me.st = 0; me.eye = EYE[0]; me.prot = 2.5; me.breath = 4; me.tired = 0; me.fallY = me.y; if (meAv) { meAv.visible = false; meAv.userData.patch.mesh.visible = false; }
+  me.st = 0; me.eye = EYE[0]; me.prot = 2.5; me.rage = 0; me.breath = 4; me.tired = 0; me.fallY = me.y; if (meAv) { meAv.visible = false; meAv.userData.patch.mesh.visible = false; }
   me.yaw = Math.atan2(me.x - W.village[0], me.z - W.village[1]); me.pitch = 0; msg(''); $('vig').style.opacity = 0;
 }
 
@@ -405,7 +405,7 @@ function fire() {
 function dealHit(th, W, E) {
   const t = th.who;
   if (t.pr) { tone(500, .08, .08, 'triangle'); feed('상대가 부활 보호 중이에요', 'x'); return; }
-  const dmg = th.head ? W.head : W.dmg, fatal = (t.hp || 100) - dmg <= 0; hitFx(fatal ? 'kill' : th.head ? 'head' : 'body', dmg); if (fatal && th.head) hitFx('head', dmg);
+  const dmg = Math.round((th.head ? W.head : W.dmg) * (me.rage > now() ? 1.5 : 1)), fatal = (t.hp || 100) - dmg <= 0; hitFx(fatal ? 'kill' : th.head ? 'head' : 'body', dmg); if (fatal && th.head) hitFx('head', dmg);
   play(SET.body, { p: E, ref: 8, vol: .9, sos: true }); burst(E, 9, 0x8a1c14, 2.8, .28, .5); bloodBehind(E, Dv);
   if (t.peer) me.ht[t.peer] = (me.ht[t.peer] || 0) + dmg;
   else { t.hp -= dmg; t.hitT = now(); if (t.hp <= 0) { bloodPool(t.x, t.y, t.z); t.al = false; t.dieT = now(); t.dk = th.head ? 'd_fh' : 'd_f'; t.back = now() + 4000; practiceK++; feed('연습 표적 처치', 'k'); killFx('연습 표적'); } }
@@ -726,7 +726,28 @@ function hitFx(kind, dmg) {
   n.style.marginTop = (Math.random() * 14 - 7) + 'px'; $('dmgs').append(n); setTimeout(() => n.remove(), 900);
   if (kind === 'head') { tone(1900, .05, .12, 'square'); tone(2600, .08, .07, 'triangle', 0, 0, .04); } else if (kind === 'car') tone(900, .04, .06, 'square'); else tone(1300, .05, .1, 'square');
 }
+/* ---------- killstreaks: quick multi-kills and long runs get a big call-out; long runs show in everyone's feed ---------- */
+let streak = 0, multiN = 0, multiT = -1e9;
+const MULTI = { 2: '더블 킬', 3: '트리플 킬', 4: '쿼드라 킬', 5: '펜타 킬' };
+const STREAK = { 3: ['3연속 킬', '흐름 탔다'], 5: ['킬링 스프리', '5연속 킬'], 7: ['광란', '7연속 킬'], 10: ['무쌍', '10연속 킬 · 전장의 지배자'], 15: ['전설', '15연속 킬 · 아무도 못 막는다'], 20: ['신', '20연속 킬'] };
+function announce(title, sub, kind = '') {
+  const a = $('ann'); $('annb').textContent = title; $('anns').textContent = sub || ''; a.className = kind; void a.offsetWidth; a.className = kind + ' on';
+  [523, 659, 784, 1046].forEach((f, i) => tone(f, .22, .07, 'triangle', 0, 0, i * .07)); tone(130, .5, .14, 'sine', 65);
+}
+function addKill() {
+  streak++; me.ks = streak; const t = now(); multiN = t - multiT < 4500 ? multiN + 1 : 1; multiT = t;
+  if (multiN >= 2) announce(MULTI[Math.min(multiN, 5)], streak >= 3 ? streak + '연속 킬' : '', multiN >= 4 ? 'red' : '');
+  else if (STREAK[streak]) announce(STREAK[streak][0], STREAK[streak][1], streak >= 10 ? 'red' : 'gold');
+}
+/* ---------- car horn (H while driving), heard by everyone nearby ---------- */
+function horn(x, z, mine) {
+  if (!AC) return; const d = Math.hypot(x - cam.position.x, z - cam.position.z), v = mine ? .14 : .2 * clamp(1 - d / 140, 0, 1); if (v < .004) return;
+  const t0 = AC.currentTime + (mine ? 0 : d / 343), g = AC.createGain(), f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2400 - Math.min(1700, d * 12);
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(v, t0 + .02); g.gain.setValueAtTime(v, t0 + .44); g.gain.linearRampToValueAtTime(0, t0 + .52);
+  f.connect(g).connect(out(mine ? 0 : panOf(x, z))); for (const fr of [370, 466, 741]) { const o = AC.createOscillator(); o.type = fr > 700 ? 'sine' : 'square'; o.frequency.value = fr; const og = AC.createGain(); og.gain.value = fr > 700 ? .25 : 1; o.connect(og).connect(f); o.start(t0); o.stop(t0 + .55); }
+}
 function killFx(name) {
+  addKill();
   const k = $('kc'); $('kcn').textContent = name; k.className = ''; void k.offsetWidth; k.className = 'on';
   tone(1046, .1, .12, 'triangle'); tone(1568, .22, .1, 'triangle', 0, 0, .09);
 }
@@ -804,7 +825,7 @@ function breachNear(P) {
 
 /* ---------- air raid: every 2 minutes a jet makes a missile run across the city; it hits everyone, either team ----------
    Everyone in the room sees the same run: it is planned from the wall clock and the room code. */
-const RAID = { every: 120000, offset: 60000, warn: 10000, speed: 85, lead: 420, n: 8, R: 15, hunt: [2.2, 4.4, 6.6, 8.8] };   // hunt: when the jet sends a missile after each player
+const RAID = { every: 120000, offset: 60000, warn: 10000, speed: 85, lead: 420, n: 6, R: 10, hunt: [] };   // hunt: when the jet sends a missile after each player
 let raid = { c: null, plan: null, done: null }, jet = null, jetSnd = null, siren = null;
 const hashStr = s => { let h = 2166136261; for (const ch of String(s)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
 function raidPlan(c) {
@@ -869,6 +890,7 @@ function raidBoom(P) {
   for (const c of W.cars) if (!c.dead) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d < RAID.R) c.env += Math.round(260 * (1 - d / RAID.R)); }
 }
 function addHunt(key, x, z, L) {
+  return;   // hunter missiles are switched off
   if (!raid.plan || raid.hunts.some(h => h.key === key) || raid.hunts.length > 40 || !isFinite(x) || !isFinite(z) || !(L >= 0 && L < 12)) return;
   raid.hunts.push({ key, P: new THREE.Vector3(x, 0, z), launch: L, hit: L + 1.6 });
 }
@@ -883,6 +905,7 @@ function raidUpdate(t, dt) {
   el.classList.toggle('hide', !(playing && (warn || (active && rel < 7))));
   if (warn) $('raidt').textContent = Math.ceil(-rel); else if (active) $('raidt').textContent = '!';
   const ringOn = [...pl.targets.filter(tg => warn || (active && rel < tg.hit + .2)), ...raid.hunts.filter(h => active && rel > h.launch - .3 && rel < h.hit + .2)];
+  ringOn.length = 0;   // no markers: the HUD only warns, nobody knows where they will land
   rings.forEach((r, i) => { const tg = ringOn[i]; r.visible = !!tg; if (tg) { r.position.set(tg.P.x, .2, tg.P.z); r.material.opacity = (tg.key ? .5 : .35) + .3 * Math.sin(t / (tg.key ? 60 : 120)); } });
   if (AC && (warn || (active && rel < 4)) && !siren) { siren = voice('x_siren', true); if (siren) siren.set(.32, 0); }
   if (siren && !(warn || (active && rel < 4))) { siren.stop(2.5); siren = null; }
@@ -917,6 +940,46 @@ function raidUpdate(t, dt) {
   for (const h of raid.hunts) if (!raid.done.has(h.key) && rel > h.hit + .3 && rel < h.hit + 3) { raid.done.add(h.key); raidBoom(h.P); }
 }
 
+/* ---------- supply drop: after every air raid a crate parachutes into the streets; the first to reach it gets a boost ---------- */
+const drop = { c: null, P: null, obj: null, claimed: false, landed: false, smk: null, told: false };
+function makeCrate() {
+  const g = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0x4d5a2e, roughness: .85 }), gold = new THREE.MeshStandardMaterial({ color: 0xd9a21c, roughness: .55, metalness: .3 });
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1.2, .9, 1.2), wood); box.position.y = .45; box.castShadow = true; g.add(box);
+  for (const y of [.2, .7]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.24, .1, 1.24), gold); b.position.y = y; g.add(b); }
+  const chute = new THREE.Group(), canopy = new THREE.Mesh(new THREE.SphereGeometry(3.2, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.4), new THREE.MeshStandardMaterial({ color: 0xe6dcc4, roughness: .9, side: THREE.DoubleSide }));
+  canopy.position.y = 6.2; canopy.scale.y = .55; canopy.castShadow = true; chute.add(canopy);
+  const lm = new THREE.LineBasicMaterial({ color: 0x2a2a2a }); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; chute.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(Math.cos(a) * 2.6, 6.4, Math.sin(a) * 2.6), new THREE.Vector3(0, .95, 0)]), lm)); }
+  g.add(chute); g.userData.chute = chute;
+  const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: new THREE.Color(7, 1, .5), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); fl.scale.setScalar(2.4); fl.position.set(.75, 1.1, .75); g.add(fl); g.userData.flare = fl;
+  g.visible = false; scene.add(g); return g;
+}
+function dropUpdate(t) {
+  const wall = Date.now(), c = Math.floor((wall - RAID.offset + RAID.warn + 2000) / RAID.every), rel = (wall - (c * RAID.every + RAID.offset)) / 1000;
+  if (!drop.obj) drop.obj = makeCrate();
+  if (drop.c !== c) {
+    // open sky over the avenue or a cross street: nothing overhead, nothing in the way
+    let h = hashStr(code + '|drop|' + c), px = 0, pz = 0; if (drop.smk) { drop.smk.removeFromParent(); drop.smk = null; }
+    const Bd = W.bound, rn = () => (h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0, (h % 100000) / 100000);
+    for (let k = 0; k < 40; k++) {
+      const onX = rn() < .6; px = onX ? (rn() - .5) * 14 : Bd.x0 + 10 + rn() * (Bd.x1 - Bd.x0 - 20); pz = onX ? Bd.z0 + 15 + rn() * (Bd.z1 - Bd.z0 - 30) : [-62, 40][rn() < .5 ? 0 : 1] + (rn() - .5) * 6;
+      if (!W.boxes.some(b => b.t > .3 && px > b.x0 - 1.2 && px < b.x1 + 1.2 && pz > b.z0 - 1.2 && pz < b.z1 + 1.2) && !W.cars.some(q => Math.hypot(q.x - px, q.z - pz) < 4)) break;
+    }
+    Object.assign(drop, { c, P: new THREE.Vector3(px, H(px, pz), pz), claimed: false, landed: false, told: false });
+  }
+  const o = drop.obj, live = playing && rel > 16 && rel < 110 && !drop.claimed;
+  o.visible = live; if (!live) { if (drop.smk) { drop.smk.removeFromParent(); drop.smk = null; } return; }
+  if (!drop.told) { drop.told = true; feed('보급품이 떨어지고 있어요 · 미니맵 노란 상자', 'k'); tone(880, .12, .08, 'triangle'); tone(1175, .18, .08, 'triangle', 0, 0, .12); }
+  const fall = clamp((rel - 16) / 12, 0, 1), sw = 1 - fall;
+  o.position.set(drop.P.x + Math.sin(rel * .7) * sw * 3, drop.P.y + sw * 110, drop.P.z + Math.cos(rel * .5) * sw * 2); o.rotation.y = rel * .25 * sw; o.rotation.z = Math.sin(rel * 1.3) * .08 * sw;
+  o.userData.chute.visible = fall < 1; o.userData.flare.material.opacity = .55 + .45 * Math.sin(t / 80);
+  if (fall >= 1 && !drop.landed) { drop.landed = true; play(R5('imp_wood', 3), { p: drop.P, ref: 12, vol: 1, rate: .7 }); burst(drop.P.clone().setY(drop.P.y + .3), 8, 0x8f8a82, 2.5, .6, 1);
+    if (world.war.fx) { drop.smk = world.war.fx('smoke', [[drop.P.x + .8, drop.P.y + .5, drop.P.z + .8, .55]]); scene.add(drop.smk); } }
+  if (drop.landed && me.alive && !me.car && Math.hypot(me.x - drop.P.x, me.z - drop.P.z) < 1.7 && Math.abs(me.y - drop.P.y) < 2) {
+    drop.claimed = true; me.ad = drop.c; me.hp = 100; me.ammos[3] = WEAPONS[3].mag; if (me.w === 3) me.ammo = me.ammos[3]; me.rage = now() + 30000;
+    announce('보급품 획득', '체력·수류탄 회복 · 30초간 피해 1.5배', 'gold'); play('f_metalLatch', { vol: .8 }); play('f_clothBelt', { vol: .6 });
+  }
+}
+
 // war ambience: distant artillery and the crackle of nearby fires
 let boomT = 0, gunT = 0, fireT = 0, ambV = null, fireV = null;
 const boomFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: new THREE.Color(6, 3.2, 1.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); boomFlash.visible = false; scene.add(boomFlash);
@@ -943,7 +1006,7 @@ function warSounds(t) {
 function sendState() {
   if (!Rm) return; const r2 = v => Math.round(v * 100) / 100, WP = WEAPONS[me.w];
   Rm.presence({ v: 1, n: myName, c: myColor, p: [r2(me.x), r2(me.y), r2(me.z)], r: [r2(me.yaw), r2(me.pitch)], hp: Math.round(me.hp), al: me.alive ? 1 : 0, d: me.d, kb: me.kb || '', k: me.k, sh: me.sh, sd: me.sd, ht: Object.entries(me.ht).slice(-16), rd: me.rd, w: me.w,
-    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-24), hm: raid.hm && raid.hm.c === raid.c ? raid.hm : 0 }).catch(() => {});
+    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-24), hm: raid.hm && raid.hm.c === raid.c ? raid.hm : 0 }).catch(() => {});
 }
 const gone = [0, 0];
 function teamScores() { const s = [gone[0], gone[1]]; if (me.tm >= 0) s[me.tm] += me.k; for (const r of remotes.values()) if (r.tm >= 0) s[r.tm] += r.k || 0; return s; }
@@ -968,6 +1031,9 @@ function processRoom() {
     if (r.al && !al) { bloodPool(r.x, r.y, r.z); r.dieT = now(); r.dk = DEATHS[clamp(num(q.dc) | 0, 0, DEATHS.length - 1)]; play('v_die1', { p: tmp.set(r.x, r.y + 1.5, r.z), ref: 6, sos: true, vol: .9 }); }
     if (Array.isArray(q.bk) && W.breaks) for (const e of q.bk) { if (!Array.isArray(e)) continue; const rec = W.breaks[num(e[0]) | 0], wl = num(e[1]); if (rec && !rec.broken && Date.now() - wl < 85000) breakProp(rec, null, 8, wl); }
     if (q.hm && typeof q.hm === 'object' && q.hm.c === raid.c && Array.isArray(q.hm.h)) for (const e of q.hm.h.slice(0, 8)) if (Array.isArray(e)) addHunt(p.peer + ':' + num(e[0]), num(e[1]), num(e[2]), num(e[3]));
+    const ks = num(q.ks); if (r.lastKs === undefined) r.lastKs = ks; else if (ks !== r.lastKs) { if (ks > r.lastKs && STREAK[ks] && ks >= 5) feed(name + ' · ' + STREAK[ks][0] + ' (' + ks + '연속 킬)', mate(r) ? 'k' : 'x'); r.lastKs = ks; }
+    const hn = num(q.hn); if (r.lastHn === undefined) r.lastHn = hn; else if (hn > r.lastHn) { r.lastHn = hn; horn(r.x, r.z); }
+    if (num(q.ad) && num(q.ad) === drop.c && !drop.claimed && drop.landed) { drop.claimed = true; feed(name + '님이 보급품을 챙겼어요', 'x'); }
     r.al = al; r.k = num(q.k); r.w = clamp(num(q.w) | 0, 0, WEAPONS.length - 1); r.av.userData.setWeapon(r.w);
     const ml = num(q.ml); if (r.lastMl === undefined) r.lastMl = ml; else if (ml > r.lastMl) { r.lastMl = ml; noiseHit(.2 * clamp(1 - Math.hypot(r.x - me.x, r.z - me.z) / 25, 0, 1), 1400, .16, panOf(r.x, r.z), 'bandpass'); }
     if (Array.isArray(q.gr)) { const ids = q.gr.map(e => Array.isArray(e) ? num(e[0]) : 0), mx = Math.max(0, ...ids);
@@ -1022,7 +1088,7 @@ function hurt(dd, r, cause) {
     const el = $('ddir'); el.style.transform = `rotate(${Math.atan2(x2, -y2)}rad)`; el.style.opacity = 1; clearTimeout(hurt.t); hurt.t = setTimeout(() => el.style.opacity = 0, 900);
   }
   if (me.hp <= 0) {
-    me.alive = false; bloodPool(me.x, me.y, me.z); me.d++; me.kb = r ? r.peer : ''; showKillcam(r, cause); me.respawnAt = now() + 4000; ads = false; me.reload = 0; me.dc = deathClip(r); me.dieT = now();
+    me.alive = false; streak = 0; me.ks = 0; bloodPool(me.x, me.y, me.z); me.d++; me.kb = r ? r.peer : ''; showKillcam(r, cause); me.respawnAt = now() + 4000; ads = false; me.reload = 0; me.dc = deathClip(r); me.dieT = now();
     msg(r ? r.name + '에게 당했다' : cause || '높은 곳에서 떨어졌다'); feed(r ? r.name + '에게 당함' : cause ? '폭발' : '추락', 'x'); play('v_die1', { vol: .8 });
     if (meAv) { meAv.visible = true; meAv.userData.setWeapon(me.w); }
   } else if (dd >= 8) play(SET.hurt, { vol: .55, delay: .05 });
@@ -1053,11 +1119,13 @@ function drawMap() {
   for (const r of remotes.values()) { if (r.mate && r.al) { x.fillStyle = r.col; x.beginPath(); x.arc(r.x - me.x, r.z - me.z, 3.5, 0, 6.29); x.fill(); continue; } const a = 1 - (t - r.ping) / 2500; if (a > 0) { x.globalAlpha = a; x.fillStyle = r.col; x.beginPath(); x.arc(r.x - me.x, r.z - me.z, 4.5, 0, 6.29); x.fill(); x.globalAlpha = a * .4; x.beginPath(); x.arc(r.x - me.x, r.z - me.z, 4.5 + (1 - a) * 14, 0, 6.29); x.strokeStyle = r.col; x.lineWidth = 1.5; x.stroke(); } }
   x.globalAlpha = 1; if (!remotes.size) for (const d of dummies) if (d.al) { x.fillStyle = '#cbd2dc'; x.fillRect(d.x - me.x - 2, d.z - me.z - 2, 4, 4); }
   for (const r of rings) if (r.visible) { x.strokeStyle = 'rgba(255,48,32,' + (.5 + .4 * Math.sin(t / 120)) + ')'; x.lineWidth = 2.5 / sc; x.beginPath(); x.arc(r.position.x - me.x, r.position.z - me.z, RAID.R, 0, 6.29); x.stroke(); x.fillStyle = 'rgba(255,48,32,.18)'; x.fill(); }
+  if (drop.obj && drop.obj.visible) { const s2 = 7 / sc * (1 + .25 * Math.sin(t / 150)); x.fillStyle = '#ffc531'; x.strokeStyle = '#000'; x.lineWidth = 1 / sc; x.fillRect(drop.P.x - me.x - s2 / 2, drop.P.z - me.z - s2 / 2, s2, s2); x.strokeRect(drop.P.x - me.x - s2 / 2, drop.P.z - me.z - s2 / 2, s2, s2); }
   x.restore(); x.fillStyle = me.tm >= 0 ? TEAMC[me.tm] : '#f3f1ec'; x.beginPath(); x.moveTo(c, c - 8); x.lineTo(c + 6, c + 6); x.lineTo(c, c + 3); x.lineTo(c - 6, c + 6); x.fill();
 }
 const crossEls = ['t', 'b', 'l', 'r'].map(k => document.querySelector('#cross .' + k));
 let pipsKey = '';
 function hud() {
+  $('cross').classList.toggle('rage', me.rage > now());
   $('hpv').textContent = Math.ceil(me.hp); const b = $('hpb'); b.style.width = me.hp + '%'; b.style.background = me.hp > 50 ? 'var(--ink)' : me.hp > 25 ? 'var(--amb)' : 'var(--hot)';
   const WP = WEAPONS[me.w]; $('amv').textContent = WP.melee ? '∞' : me.reload > 0 ? '—' : me.ammo; $('amh').textContent = WP.melee ? '' : '/ ' + WP.mag; $('wname').textContent = me.reload > 0 ? WP.name + ' · 재장전 중' : WP.name;
   const pk = me.w + ':' + me.ammo + ':' + (me.reload > 0); if (pk !== pipsKey) { pipsKey = pk; const pe = $('pips'); pe.className = me.w === 1 ? 'p' : me.w === 3 ? 'n' : ''; pe.innerHTML = Array.from({ length: WP.mag }, (_, i) => `<i class="${i < me.ammo && !(me.reload > 0) ? '' : 'e'}"></i>`).join(''); }
@@ -1248,7 +1316,7 @@ function frame() {
   vmRoot.position.copy(cam.position); vmRoot.quaternion.copy(cam.quaternion);
   if (vmRoot.visible) { const fp = WEAPONS[me.w].fp; fpBody.position.set(fp[0], fp[1], fp[2]); fpBody.rotation.y = fp[3]; vmRoot.updateMatrixWorld(true); vmCam.position.copy(cam.position); vmCam.quaternion.copy(cam.quaternion); fpBody.userData.update(dt, gun, cam.quaternion, fpArgs); }
   sky.position.copy(cam.position);
-  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); flares(t, dt); debrisUpdate(dt);
+  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); dropUpdate(t); flares(t, dt); debrisUpdate(dt);
   world.update(t / 1000, dt, cam.position);
   const ts = 120 / Q.sh, sx = Math.round(cam.position.x / ts) * ts, sz = Math.round(cam.position.z / ts) * ts;
   sun.target.position.set(sx, cam.position.y, sz); sun.position.set(sx + sunDir.x * 450, cam.position.y + sunDir.y * 450, sz + sunDir.z * 450);
@@ -1276,7 +1344,7 @@ cv.addEventListener('mousedown', e => { if (!playing) return; if (!locked && !fr
 addEventListener('mouseup', e => { if (e.button === 0) firing = false; if (e.button === 2) ads = false; });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 cv.addEventListener('wheel', e => { if (playing && me.alive && !me.car) { const dir = e.deltaY > 0 ? 1 : -1; let i = me.w; for (let k = 0; k < 4; k++) { i = (i + dir + 4) % 4; if (!(WEAPONS[i].throwable && me.ammos[i] <= 0)) break; } setWeapon(i); e.preventDefault(); } }, { passive: false });
-addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); } } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
+addEventListener('keydown', e => { if (!playing || e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return; if (e.code === 'Tab') { e.preventDefault(); if (!e.repeat) { drawBoard(); $('board').classList.remove('hide'); } return; } keys[e.code] = true; if (e.code === 'KeyE' && !e.repeat && me.alive && !roundOver) { if (me.car) exitCar(); else { const c = nearCar(); if (c) enterCar(c); } } if (e.code === 'KeyH' && !e.repeat && me.car) { me.hn = (me.hn || 0) + 1; horn(me.car.x, me.car.z, true); } if (me.car && e.code !== 'KeyE') { if (e.code === 'Space') e.preventDefault(); return; } if (e.code === 'KeyR' && me.alive) startReload(); if (e.code === 'KeyC' && !e.repeat) setStance(1); if (e.code === 'KeyZ' && !e.repeat) setStance(2); if (e.code === 'Digit1') setWeapon(0); if (e.code === 'Digit2') setWeapon(1); if (e.code === 'Digit3') setWeapon(2); if (e.code === 'Digit4') setWeapon(3); if (e.code === 'KeyQ') setWeapon(me.lastW); if (e.code === 'KeyF' && me.alive) ads = !ads; if (e.code === 'Space') e.preventDefault(); if (e.repeat && e.code === 'Space') keys.Space = false; });
 addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Tab') $('board').classList.add('hide'); });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; firing = false; });
 
