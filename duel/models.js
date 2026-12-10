@@ -1,0 +1,492 @@
+import * as THREE from 'three';
+const R = Math.random;
+
+/* ---------- procedural textures ---------- */
+export function tex(size, draw, srgb = true) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/* ---------- tileable value-noise data texture ---------- */
+function vnoise(size, cells, seed) {
+  const g = new Float32Array(cells * cells); let s = seed;
+  for (let i = 0; i < g.length; i++) { s = (s * 16807) % 2147483647; g[i] = s / 2147483647; }
+  const out = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const fx = x / size * cells, fy = y / size * cells, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), x1 = (ix + 1) % cells, y1 = (iy + 1) % cells;
+    const a = g[iy * cells + ix], b = g[iy * cells + x1], c = g[y1 * cells + ix], d = g[y1 * cells + x1];
+    out[y * size + x] = a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  }
+  return out;
+}
+function fbm(size, base, seed) {
+  const o = new Float32Array(size * size); let amp = .5, tot = 0;
+  for (let k = 0; k < 5; k++) { const n = vnoise(size, base << k, seed + k * 101); for (let i = 0; i < o.length; i++) o[i] += n[i] * amp; tot += amp; amp *= .5; }
+  for (let i = 0; i < o.length; i++) o[i] /= tot;
+  return o;
+}
+export function noiseData() {
+  const S = 256, ch = [fbm(S, 4, 11), fbm(S, 8, 23), fbm(S, 2, 37), fbm(S, 16, 51)], d = new Uint8Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) for (let c = 0; c < 4; c++) d[i * 4 + c] = Math.max(0, Math.min(255, (ch[c][i] - .5) * 2 * 255 + 128));
+  const t = new THREE.DataTexture(d, S, S);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  // water normal map from channel 1
+  const n = new Uint8Array(S * S * 4), h = ch[1];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const i = y * S + x, dx = (h[y * S + (x + 1) % S] - h[y * S + (x + S - 1) % S]) * 6, dy = (h[((y + 1) % S) * S + x] - h[((y + S - 1) % S) * S + x]) * 6;
+    const l = Math.hypot(dx, dy, 1);
+    n[i * 4] = (-dx / l * .5 + .5) * 255; n[i * 4 + 1] = (-dy / l * .5 + .5) * 255; n[i * 4 + 2] = (1 / l * .5 + .5) * 255; n[i * 4 + 3] = 255;
+  }
+  const nt = new THREE.DataTexture(n, S, S);
+  nt.wrapS = nt.wrapT = THREE.RepeatWrapping; nt.minFilter = THREE.LinearMipmapLinearFilter; nt.magFilter = THREE.LinearFilter; nt.generateMipmaps = true; nt.needsUpdate = true;
+  return { noise: t, waterNormal: nt };
+}
+
+/* ---------- assets (photo textures and scanned models from Poly Haven, CC0) ---------- */
+const TEX = ['plaster_d', 'plaster_n', 'plaster2_d', 'plaster2_n', 'brick_d', 'brick_n', 'bark_d', 'bark_n',
+  'asph_d', 'asph_n', 'pave_d', 'pave_n', 'conc_d', 'conc_n', 'fac1_d', 'fac1_n', 'fac2_d', 'fac2_n', 'fac3_d', 'fac3_n', 'fac4_d', 'fac4_n', 'roofc_d', 'roofc_n',
+  'rifle_d', 'rifle_n', 'rifle_arm', 'acc_d', 'acc_n', 'acc_arm', 'pistol_d', 'pistol_n', 'pistol_arm', 'fpa0_d', 'fpa0_n', 'fpa1_d', 'fpa1_n'];
+const url = f => new URL('./a/' + f, import.meta.url).href;
+export async function loadAssets(onProg) {
+  const L = new THREE.TextureLoader(), tx = {}, list = [...TEX.map(n => [n, n + '.jpg']), ['leaf', 'leaf.webp'], ['sky', 'sky.jpg']];
+  let done = 0; const total = list.length + 4, tick = () => onProg(++done, total);
+  const mj = fetch(url('models.json')).then(r => { if (!r.ok) throw new Error('models ' + r.status); return r.json(); }).then(j => { tick(); return j; });
+  const swat = fetch(url('swat.json')).then(r => { if (!r.ok) throw new Error('swat ' + r.status); return r.json(); }).then(j => { tick(); return j; });
+  const city = fetch(url('city.json')).then(r => r.ok ? r.json() : null).then(async j => { tick(); if (!j) return null; const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js'); const b = atob(j.glb), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return (await new GLTFLoader().parseAsync(u.buffer, '')).scene; }).catch(e => { console.warn('city glb', e); return null; });
+  const anims = fetch(url('anims.json')).then(r => { if (!r.ok) throw new Error('anims ' + r.status); return r.json(); }).then(j => { tick(); return decodeAnims(j); });
+  await Promise.all(list.map(async ([n, f]) => {
+    const t = await L.loadAsync(url(f)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    if (!n.endsWith('_n') && !n.endsWith('_arm') && n !== 'sky') t.colorSpace = THREE.SRGBColorSpace;
+    tx[n] = t; tick();
+  }));
+  tx.sky.generateMipmaps = false; tx.sky.minFilter = THREE.LinearFilter; tx.sky.wrapT = THREE.ClampToEdgeWrapping; tx.sky.anisotropy = 1;
+  const models = await mj, pbr = n => new THREE.MeshStandardMaterial({ map: tx[n + '_d'], normalMap: tx[n + '_n'], aoMap: tx[n + '_arm'], roughnessMap: tx[n + '_arm'], metalnessMap: tx[n + '_arm'], roughness: 1, metalness: 1 });
+  const geo = {}; for (const w of ['rifle', 'pistol']) { geo[w] = {}; for (const k in models[w]) geo[w][k] = geoFrom(models[w][k]); }
+  const guns = { geo, rifle: pbr('rifle'), acc: pbr('acc'), pistol: pbr('pistol'), glass: new THREE.MeshStandardMaterial({ color: 0x0a1622, roughness: .04, metalness: .9 }) };
+  return { tx, models, guns, swat: await swat, anims: await anims, cityGLB: await city };
+}
+const dec = (s, T) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new T(u.buffer); };
+export function geoFrom(m) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(dec(m.p, Float32Array), 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(dec(m.n, Float32Array), 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(dec(m.uv, Float32Array), 2));
+  g.setIndex(new THREE.BufferAttribute(dec(m.i, Uint16Array), 1));
+  return g;
+}
+
+/* ---------- materials ---------- */
+export function makeMaterials(tx) {
+  const std = (n, o = {}) => new THREE.MeshStandardMaterial({ map: tx[n + '_d'], normalMap: tx[n + '_n'] || null, roughness: .9, metalness: 0, ...o });
+  for (const k of Object.keys(tx)) if (!tx[k]) delete tx[k];
+  return {
+    plaster: std('plaster', { color: 0xf2e6cf }), plaster2: std('plaster2', { color: 0xe9dcc6 }), plaster3: std('plaster', { color: 0xc6cdb8 }),
+    brick: std('brick'), planks: std('planks'), siding: std('siding'), planksDark: std('planks2', { color: 0x9a8f80 }), barn: std('planks', { color: 0xc0564a }),
+    roof: std('roof', { roughness: .8 }), roofB: std('slate', { roughness: .7 }),
+    stone: std('stone'), blocks: std('blocks'), hay: std('hay', { color: 0xe8cf8a }),
+    wood: std('wood', { color: 0x9a8468 }), bark: std('bark'), pinebark: std('pinebark', { color: 0x9a8a7a }),
+    rock1: std('rock1', { roughness: .95 }), rock2: std('rock2', { roughness: .95 }), barrel: std('barrel', { roughness: .75 }), crate: std('crate', { roughness: .85 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x1f1c1a, roughness: .9 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x0e1418, roughness: .05, metalness: .6 }),
+    metal: new THREE.MeshStandardMaterial({ color: 0x3a3c40, metalness: .7, roughness: .4 }),
+  };
+}
+
+/* ---------- geometry helpers ---------- */
+// box whose UVs follow world size (s metres per texture repeat)
+export function wbox(w, h, d, s = 2) {
+  const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / s, uv.getY(i) * dims[f][1] / s); }
+  return g;
+}
+export function wcyl(r1, r2, h, seg, s = 2) {
+  const g = new THREE.CylinderGeometry(r1, r2, h, seg), uv = g.attributes.uv, k = Math.max(1, Math.round(Math.PI * (r1 + r2) / s));
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * k, uv.getY(i) * h / s);
+  return g;
+}
+const Y = new THREE.Vector3(0, 1, 0);
+export function limb(a, b, r, mat, parent) {
+  const d = new THREE.Vector3().subVectors(b, a), L = d.length();
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(.01, L - r), 4, 8), mat);
+  m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(Y, d.normalize()); m.castShadow = true;
+  parent.add(m); return m;
+}
+
+/* ---------- weapons: photo-scanned bolt-action rifle and service pistol (Poly Haven, CC0) ---------- */
+export const WEAPONS = [
+  { id: 'rifle', name: '저격 소총', dmg: 70, head: 150, cool: 1.25, mag: 5, reload: 2.6, hip: .03, adsS: .0004, move: .025, fov: 15, scope: true, kick: .04,
+    vHip: [.11, -.2, -.4], vAds: [0, -.085, -.16], muzzle: [0, .047, -.9], port: [.035, .05, -.06], tp: [.12, -.04, -.25], twist: -.55, fp: [0, -1.7, .09, -.75],
+    hr: { p: [.04, .029, .167], f: [0, -.64, -.77], n: [-1, 0, 0], curl: 1.5 }, hl: { p: [-.03, -.08, -.22], f: [.3, .05, -.95], n: [.2, .98, 0], curl: 1.6 } },   // support hand under the handguard, fingers wrapped up its side
+  { id: 'pistol', name: '권총', dmg: 26, head: 60, cool: .16, mag: 8, reload: 1.5, hip: .014, adsS: .005, move: .01, fov: 60, scope: false, kick: .02,
+    vHip: [.15, -.15, -.45], vAds: [0, -.062, -.38], muzzle: [0, .04, -.13], port: [.02, .045, -.02], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25],
+    hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.9 }, hl: null,
+    hl3: { p: [-.045, -.065, .145], f: [.35, .15, -.92], n: [.9, .4, 0], curl: 1.25 }, aim3: [.16, .12, -.44] },   // support hand cupped under the shooting hand
+  // combat knife and frag grenade: held in the right hand where the pistol grip sits
+  { id: 'knife', name: '칼', dmg: 55, head: 100, cool: .55, mag: 0, reload: 0, hip: 0, adsS: 0, move: 0, fov: 75, scope: false, kick: 0, melee: true, range: 2.3,
+    vHip: [.11, -.16, -.4], vAds: [.11, -.16, -.4], muzzle: [0, .12, -.02], port: [0, 0, 0], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25], rot: [-.95, .15, .2],
+    hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 2.0 }, hl: null, hl3: null, aim3: [.18, .02, -.36] },
+  { id: 'nade', name: '수류탄', dmg: 0, head: 0, cool: .9, mag: 3, reload: 0, hip: 0, adsS: 0, move: 0, fov: 75, scope: false, kick: 0, throwable: true,
+    vHip: [.09, -.1, -.34], vAds: [.09, -.1, -.34], muzzle: [0, .05, .06], port: [0, 0, 0], tp: [.2, .03, -.5], twist: .4, fp: [.1, -1.66, .02, -.25], rot: [-.2, 0, .1],
+    hr: { p: [.03, -.045, .155], f: [-.15, .1, -.98], n: [-1, 0, 0], curl: 1.7 }, hl: null, hl3: null, aim3: [.18, .02, -.36] },
+];
+let KN = null;
+function knifeParts() {
+  if (KN) return KN;
+  // blade: a flat clip-point profile extruded thin, laid along the grip axis so it comes out of the top of the fist
+  const sh = new THREE.Shape(); sh.moveTo(0, -.011); sh.lineTo(.13, -.011); sh.quadraticCurveTo(.165, -.006, .178, .006); sh.lineTo(.14, .013); sh.lineTo(0, .013); sh.lineTo(0, -.011);
+  const blade = new THREE.ExtrudeGeometry(sh, { depth: .004, bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 1 }); blade.translate(0, 0, -.002);
+  const ax = new THREE.Vector3(0, .085, -.045).normalize(), side = new THREE.Vector3(0, .045, .085).normalize(), top = new THREE.Vector3(0, .004, .043);
+  const M = new THREE.Matrix4().makeBasis(ax, side, new THREE.Vector3(1, 0, 0)).setPosition(top); blade.applyMatrix4(M);
+  const handle = new THREE.CylinderGeometry(.013, .015, .105, 10); handle.applyMatrix4(new THREE.Matrix4().makeBasis(side, ax, new THREE.Vector3(1, 0, 0)).setPosition(new THREE.Vector3(0, -.044, .067)));
+  const guard = new THREE.BoxGeometry(.028, .008, .05); guard.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), ax, side).setPosition(top));
+  const body = new THREE.SphereGeometry(.033, 14, 10); body.scale(1, 1.28, 1); body.translate(0, -.03, .066);
+  const fuse = new THREE.CylinderGeometry(.012, .014, .028, 10); fuse.translate(0, .022, .066);
+  const lever = new THREE.BoxGeometry(.012, .07, .006); lever.rotateX(-.25); lever.translate(0, -.006, .036);
+  const ring = new THREE.TorusGeometry(.012, .0022, 6, 14); ring.rotateY(Math.PI / 2); ring.translate(.018, .03, .066);
+  KN = { blade, handle, guard, body, fuse, lever, ring,
+    steel: new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: .95, roughness: .22 }), grip: new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: .8 }),
+    olive: new THREE.MeshStandardMaterial({ color: 0x4d5636, roughness: .55, metalness: .1 }), metal: new THREE.MeshStandardMaterial({ color: 0x8d8c84, metalness: .8, roughness: .35 }) };
+  return KN;
+}
+export function makeWeapon(i, A, shadow = true) {
+  const W = WEAPONS[i], G = A.guns, g = new THREE.Group();
+  const add = (part, mat) => { const o = new THREE.Mesh(G.geo[W.id][part], mat); o.castShadow = shadow; g.add(o); return o; };
+  let mover;
+  const addG = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = shadow; g.add(o); return o; };
+  if (W.id === 'rifle') { add('body', G.rifle); mover = add('bolt', G.rifle); add('scope', G.acc); add('glass', G.glass); }
+  else if (W.id === 'knife') { const K = knifeParts(); addG(K.blade, K.steel); addG(K.handle, K.grip); addG(K.guard, K.metal); mover = new THREE.Object3D(); g.add(mover); }
+  else if (W.id === 'nade') { const K = knifeParts(); addG(K.body, K.olive); addG(K.fuse, K.metal); addG(K.lever, K.metal); addG(K.ring, K.metal); mover = new THREE.Object3D(); g.add(mover); }
+  else { add('body', G.pistol); mover = add('slide', G.pistol); }
+  const o = p => { const x = new THREE.Object3D(); x.position.fromArray(p); g.add(x); return x; };
+  g.userData = { W, mover, muzzle: o(W.muzzle), port: o(W.port), hr: o(W.hr.p), hl: W.hl ? o(W.hl.p) : null, hl3: W.hl3 ? o(W.hl3.p) : null };
+  if (W.id === 'rifle') { const b = G.geo.rifle.scope.boundingBox || (G.geo.rifle.scope.computeBoundingBox(), G.geo.rifle.scope.boundingBox); g.userData.lens = o([(b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.min.z - .005]); }
+  return g;
+}
+
+/* ---------- the players: SWAT character driven by the retargeted clips ---------- */
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _e = new THREE.Vector3(), _d1 = new THREE.Vector3(), _d2 = new THREE.Vector3(), _p = new THREE.Vector3(), _t = new THREE.Vector3(), _pole = new THREE.Vector3();
+const _qp = new THREE.Quaternion(), _qw = new THREE.Quaternion(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qa = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Yup = new THREE.Vector3(0, 1, 0);
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
+function rotWorld(bone, q) {   // turn a bone by a world-space rotation
+  bone.parent.getWorldQuaternion(_qp); bone.getWorldQuaternion(_qw);
+  bone.quaternion.copy(_qp.invert()).multiply(q).multiply(_qw); bone.updateWorldMatrix(false, true);
+}
+function reach(upper, fore, hand, target, pole) {   // two-bone IK: put the hand on the target, elbow toward the pole
+  upper.getWorldPosition(_a); fore.getWorldPosition(_b); hand.getWorldPosition(_c);
+  const lab = _a.distanceTo(_b), lcb = _b.distanceTo(_c), lat = Math.min(Math.max(_a.distanceTo(target), .05), (lab + lcb) * .999);
+  _d1.subVectors(target, _a).normalize(); _p.copy(pole).addScaledVector(_d1, -pole.dot(_d1)).normalize();
+  const cosA = Math.min(1, Math.max(-1, (lab * lab + lat * lat - lcb * lcb) / (2 * lab * lat))), sinA = Math.sqrt(1 - cosA * cosA);
+  _e.copy(_a).addScaledVector(_d1, lab * cosA).addScaledVector(_p, lab * sinA);
+  _d1.subVectors(_b, _a).normalize(); _d2.subVectors(_e, _a).normalize(); rotWorld(upper, _q.setFromUnitVectors(_d1, _d2));
+  fore.getWorldPosition(_b); hand.getWorldPosition(_c);
+  _d1.subVectors(_c, _b).normalize(); _d2.subVectors(target, _b).normalize(); rotWorld(fore, _q.setFromUnitVectors(_d1, _d2));
+}
+function rig(model) {
+  const bone = n => model.getObjectByName('mixamorig' + n);
+  const side = S => ({ arm: bone(S + 'Arm'), fore: bone(S + 'ForeArm'), hand: bone(S + 'Hand'), idx: bone(S + 'HandIndex1'), mid: bone(S + 'HandMiddle1'), pinky: bone(S + 'HandPinky1'),
+    thumb: [1, 2, 3].map(k => bone(S + 'HandThumb' + k)).filter(Boolean), chains: ['Index', 'Middle', 'Ring', 'Pinky'].map(f => [1, 2, 3].map(k => bone(S + 'Hand' + f + k)).filter(Boolean)) });
+  const B = { spine: bone('Spine1'), head: bone('Head'), R: side('Right'), L: side('Left') };
+  if (!(B.spine && B.head && [B.R, B.L].every(s => s.arm && s.fore && s.hand && s.idx && s.mid && s.pinky))) return null;
+  // remember, in the forearm's own frame, which way the palm faces at rest: used to roll the forearm with the hand
+  model.updateMatrixWorld(true);
+  for (const [S, right] of [[B.R, true], [B.L, false]]) { palm(S, right, _d2); S.ref = _d2.clone().applyQuaternion(S.fore.getWorldQuaternion(_qg).invert()); }
+  return B;
+}
+const _F = new THREE.Vector3(), _N = new THREE.Vector3(), _s1 = new THREE.Vector3(), _s2 = new THREE.Vector3(), _ax = new THREE.Vector3(), _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _qg = new THREE.Quaternion();
+function palm(S, right, out) {   // unit normal pointing out of the palm
+  S.hand.getWorldPosition(_a); S.idx.getWorldPosition(_c); S.pinky.getWorldPosition(_e);
+  out.subVectors(_c, _a).cross(_p.subVectors(_e, _a)); if (!right) out.negate(); return out.normalize();
+}
+function curlChain(ch, toward, a0, a1) {   // bend a finger about one fixed axis so it closes toward `toward`
+  if (ch.length < 1) return; const nx0 = ch[1] || ch[0].children[0]; if (!nx0) return;
+  ch[0].getWorldPosition(_a); nx0.getWorldPosition(_b); _ax.subVectors(_b, _a).normalize().cross(toward); if (_ax.lengthSq() < 1e-6) return; _ax.normalize();
+  for (let j = 0; j < ch.length; j++) rotWorld(ch[j], _q.setFromAxisAngle(_ax, j ? a1 : a0));
+}
+// put one hand on the weapon: wrist to its target, palm and knuckles turned the given way, forearm rolled to match, fingers closed
+function hold(S, right, gun, pole, third = false) {
+  const U = gun.userData, sup = third && !U.hl && U.hl3, h = right ? U.W.hr : sup ? U.W.hl3 : U.W.hl;
+  (right ? U.hr : sup ? U.hl3 : U.hl).getWorldPosition(_t);
+  gun.getWorldQuaternion(_qg); _F.fromArray(h.f).normalize().applyQuaternion(_qg); _N.fromArray(h.n).applyQuaternion(_qg);
+  holdAt(S, right, _t, _F, _N, h.curl, pole);
+}
+// hand on a world point, fingers pointing along F with the palm facing N, fingers closed by `curl`
+function holdAt(S, right, target, F, N, curl, pole) {
+  _F.copy(F).normalize(); _N.copy(N); _N.addScaledVector(_F, -_N.dot(_F)).normalize();
+  reach(S.arm, S.fore, S.hand, target, pole);
+  palm(S, right, _d2); S.hand.getWorldPosition(_a); S.mid.getWorldPosition(_b); _d1.subVectors(_b, _a).normalize();
+  _d2.addScaledVector(_d1, -_d2.dot(_d1)).normalize();
+  _m1.makeBasis(_d1, _d2, _s1.crossVectors(_d1, _d2)); _m2.makeBasis(_F, _N, _s2.crossVectors(_F, _N));
+  rotWorld(S.hand, _q.setFromRotationMatrix(_m2.multiply(_m1.transpose())));
+  // roll the forearm about its own length toward the hand, so the wrist does not twist like a wrung cloth
+  S.fore.getWorldPosition(_a); S.hand.getWorldPosition(_b); _d1.subVectors(_b, _a).normalize();
+  _s1.copy(S.ref).applyQuaternion(S.fore.getWorldQuaternion(_qg)); _s1.addScaledVector(_d1, -_s1.dot(_d1)); _s2.copy(_N).addScaledVector(_d1, -_N.dot(_d1));
+  if (_s1.lengthSq() > 1e-4 && _s2.lengthSq() > 1e-4) {
+    _s1.normalize(); _s2.normalize(); const ang = Math.atan2(_p.crossVectors(_s1, _s2).dot(_d1), _s1.dot(_s2)) * .8;
+    rotWorld(S.fore, _q.setFromAxisAngle(_d1, ang)); rotWorld(S.hand, _q.setFromAxisAngle(_d1, -ang));
+  }
+  for (const ch of S.chains) curlChain(ch, _N, curl * .8, curl);
+  _s1.copy(_F).multiplyScalar(.9).addScaledVector(_N, .35).normalize(); curlChain(S.thumb, _s1, .3, .3);
+}
+/* ---------- retargeted Mixamo clips (Pro Rifle Pack, prone, reload, hit, deaths), blended by hand ---------- */
+function decodeAnims(j) {
+  const clips = {};
+  for (const k in j.clips) {
+    const c = j.clips[k], q = dec(c.q, Int16Array), h = dec(c.h, Int16Array), Q = new Float32Array(q.length), Hp = new Float32Array(h.length);
+    for (let i = 0; i < q.length; i++) Q[i] = q[i] / 32767; for (let i = 0; i < h.length; i++) Hp[i] = h[i] / 10;
+    clips[k] = { n: c.n, dur: c.dur, loop: !!c.loop, spd: Math.hypot(c.v[0], c.v[1]), Q, H: Hp };
+  }
+  return { bones: j.bones, fps: j.fps, clips };
+}
+class Pose {
+  constructor(model, AN) {
+    this.AN = AN; this.b = AN.bones.map(n => model.getObjectByName(n)); this.nb = this.b.length; this.ok = this.b.every(Boolean);
+    this.acc = new Float32Array(this.nb * 4); this.w = new Float32Array(this.nb); this.hp = new Float32Array(3); this.hw = 0;
+    this.upper = AN.bones.map(n => /Spine|Neck|Head|Shoulder|Arm|Hand/.test(n));
+    this.arms = AN.bones.map(n => /Shoulder|Arm|Hand/.test(n));
+  }
+  begin() { this.acc.fill(0); this.w.fill(0); this.hp.fill(0); this.hw = 0; }
+  add(key, t, wt, mask = null) {   // clip at time t (s), weight wt; mask limits it to some bones
+    const c = this.AN.clips[key]; if (!c || wt <= 1e-3) return;
+    let f = t * this.AN.fps; f = c.loop ? ((f % c.n) + c.n) % c.n : Math.min(Math.max(f, 0), c.n - 1);
+    const i0 = Math.floor(f), i1 = c.loop ? (i0 + 1) % c.n : Math.min(i0 + 1, c.n - 1), a = f - i0, Q = c.Q, nb = this.nb, A = this.acc;
+    for (let k = 0; k < nb; k++) {
+      if (mask && !mask[k]) continue;
+      const o0 = (i0 * nb + k) * 4, o1 = (i1 * nb + k) * 4, o = k * 4, sg = Q[o0] * Q[o1] + Q[o0 + 1] * Q[o1 + 1] + Q[o0 + 2] * Q[o1 + 2] + Q[o0 + 3] * Q[o1 + 3] < 0 ? -1 : 1;
+      let x = Q[o0] + (Q[o1] * sg - Q[o0]) * a, y = Q[o0 + 1] + (Q[o1 + 1] * sg - Q[o0 + 1]) * a, z = Q[o0 + 2] + (Q[o1 + 2] * sg - Q[o0 + 2]) * a, w = Q[o0 + 3] + (Q[o1 + 3] * sg - Q[o0 + 3]) * a;
+      const l = Math.hypot(x, y, z, w) || 1, s2 = (A[o] * x + A[o + 1] * y + A[o + 2] * z + A[o + 3] * w < 0 ? -wt : wt) / l;
+      A[o] += x * s2; A[o + 1] += y * s2; A[o + 2] += z * s2; A[o + 3] += w * s2; this.w[k] += wt;
+    }
+    if (!mask) { const H = c.H, h0 = i0 * 3, h1 = i1 * 3; for (let j = 0; j < 3; j++) this.hp[j] += (H[h0 + j] + (H[h1 + j] - H[h0 + j]) * a) * wt; this.hw += wt; }
+  }
+  fade(f, mask = null) {   // scale down what is there, to lay another clip over it
+    for (let k = 0; k < this.nb; k++) { if (mask && !mask[k]) continue; const o = k * 4; this.acc[o] *= f; this.acc[o + 1] *= f; this.acc[o + 2] *= f; this.acc[o + 3] *= f; this.w[k] *= f; }
+    if (!mask) { this.hp[0] *= f; this.hp[1] *= f; this.hp[2] *= f; this.hw *= f; }
+  }
+  end() {
+    const A = this.acc;
+    for (let k = 0; k < this.nb; k++) { const o = k * 4, l = Math.hypot(A[o], A[o + 1], A[o + 2], A[o + 3]); if (l > 1e-6) this.b[k].quaternion.set(A[o] / l, A[o + 1] / l, A[o + 2] / l, A[o + 3] / l); }
+    if (this.hw > 1e-6) this.b[0].position.set(this.hp[0] / this.hw, this.hp[1] / this.hw, this.hp[2] / this.hw);
+  }
+}
+const DIRS = ['f', 'fr', 'r', 'br', 'b', 'bl', 'l', 'fl'];
+export const DEATHS = ['d_fh', 'd_bh', 'd_r', 'd_b', 'd_f', 'd_ch', 'd_p'];
+// weights of [idle, tier1, tier2, ...] for a ground speed, given each tier's own speed
+function tierW(spd, sp, out) {
+  out.fill(0); if (spd <= 0) { out[0] = 1; return out; }
+  for (let i = 0; i < sp.length; i++) {
+    const lo = i ? sp[i - 1] : 0;
+    if (spd <= sp[i]) { const f = (spd - lo) / (sp[i] - lo); out[i] = 1 - f; out[i + 1] = f; return out; }
+  }
+  out[sp.length] = 1; return out;
+}
+const _gq = new THREE.Quaternion(), _gq2 = new THREE.Quaternion(), _hq = new THREE.Quaternion(), _gp = new THREE.Vector3(), _gp2 = new THREE.Vector3(), _ax2 = new THREE.Vector3(), _eu = new THREE.Euler();
+export function makeSoldier(color, A) {
+  const AN = A.anims, C = AN.clips, g = new THREE.Group(), model = makeSwat(A); g.add(model);
+  const mats = model.userData.mats; model.userData.mesh.castShadow = true; model.userData.mesh.receiveShadow = true;
+  const setTeam = c => { for (const m of mats) m.color.set(0xffffff).lerp(new THREE.Color(c), .22); }; setTeam(color);
+  const B = rig(model), P = new Pose(model, AN), bone = n => model.getObjectByName('mixamorig' + n), reset = restPose(model);
+  const spine = ['Spine', 'Spine1', 'Spine2'].map(bone), chest = bone('Spine2'), hips = bone('Hips'), head = bone('Head');
+  const legs = ['Left', 'Right'].map(s => [bone(s + 'UpLeg'), bone(s + 'Leg'), bone(s + 'Foot')]), arms = ['Left', 'Right'].map(s => [bone(s + 'Arm'), bone(s + 'ForeArm')]);
+  const guns = WEAPONS.map((W, i) => { const o = makeWeapon(i, A); o.visible = i === 0; g.add(o); return o; });
+  // scope glint the other player can catch when this one aims down the scope at them
+  const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLINT(), color: new THREE.Color(9, 8, 6), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, sizeAttenuation: false, fog: false, toneMapped: false }));
+  glint.scale.setScalar(.06); glint.visible = false; if (guns[0].userData.lens) guns[0].userData.lens.add(glint);
+  // where each gun sits against the right hand in the aiming idle: the gun follows the hand whenever the clip takes it away (sprint, reload, death)
+  const offs = guns.map(gn => {
+    P.begin(); P.add('idle', 0, 1); P.end(); g.updateMatrixWorld(true);
+    B.R.hand.getWorldPosition(_gp); B.R.hand.getWorldQuaternion(_hq);
+    const W = gn.userData.W, gpos = _gp.clone().sub(new THREE.Vector3().fromArray(W.hr.p)), hi = _hq.clone().invert();
+    return { q: hi.clone(), p: gpos.sub(_gp).applyQuaternion(hi) };
+  });
+  let cur = 0, ph = Math.random(), pph = 0, it = Math.random() * 3, airT = 0, wAim = 1, wRel = 0, wHit = 0;
+  const ws = [1, 0, 0], tw = new Float32Array(4), hb = [...Array(11)].map(() => [0, 0, 0, 0, 0]);
+  const setWeapon = i => { i = Math.max(0, Math.min(WEAPONS.length - 1, i | 0)); if (i !== cur) { guns[cur].visible = false; cur = i; guns[cur].visible = true; } };
+  const sets = [{ idle: 'idle', tiers: ['w_', 'r_', 's_'] }, { idle: 'ci', tiers: ['c_'] }];
+  sets.forEach(S => { S.sp = S.tiers.map(t => C[t + 'f'].spd); S.dur = S.tiers.map(t => C[t + 'f'].dur); });
+  // s: { vx, vz: ground velocity in the body's own frame (forward is -z), st: 0 stand 1 crouch 2 prone, air, sprint, pitch,
+  //      rel: reload progress 0..1 or -1, hit: seconds since last hit, dead: { k, t } or null, glint: 0..1 }
+  function update(dt, s) {
+    if (!P.ok || !B) return;
+    const spd = Math.hypot(s.vx, s.vz), dead = s.dead;
+    for (let k = 0; k < 3; k++) ws[k] += ((s.st === k ? 1 : 0) - ws[k]) * Math.min(1, dt * 6);
+    airT = s.air ? airT + dt : 0; const wAir = s.st === 0 ? Math.min(1, airT * 6) : 0;
+    let ang = Math.atan2(s.vx, -s.vz) / (Math.PI / 4); ang = (ang % 8 + 8) % 8; const i0 = Math.floor(ang) % 8, df = ang - Math.floor(ang), d0 = DIRS[i0], d1 = DIRS[(i0 + 1) % 8];
+    it += dt; reset(); P.begin();
+    // standing and crouched sets share one gait phase, so feet stay in step while the blend shifts
+    let rate = 0, rw = 0;
+    for (let k = 0; k < 2; k++) {
+      const S = sets[k], wk = ws[k] * (1 - wAir); if (wk <= 1e-3) continue;
+      tierW(spd, S.sp, tw); P.add(S.idle, it, wk * tw[0]);
+      for (let j = 0; j < S.tiers.length; j++) {
+        const wt = wk * tw[j + 1]; if (wt <= 1e-3) continue;
+        rate += wt * Math.min(1.7, Math.max(.55, spd / S.sp[j])) / S.dur[j]; rw += wt;
+        const t = ph * C[S.tiers[j] + 'f'].dur; P.add(S.tiers[j] + d0, t, wt * (1 - df)); P.add(S.tiers[j] + d1, t, wt * df);
+      }
+    }
+    if (rw > 0) ph = (ph + dt * rate / rw) % 1;
+    if (ws[2] > 1e-3) {   // prone: crawl forward, or the same crawl run backward when moving back
+      const back = Math.abs(ang - 4) < 2, mv = Math.min(1, spd / .25);
+      pph += dt * (back ? -1 : 1) * Math.min(2.4, spd / C.pf.spd) / C.pf.dur * (spd > .05 ? 1 : 0); pph -= Math.floor(pph);
+      P.add('pi', it, ws[2] * (1 - mv)); P.add('pf', pph * C.pf.dur, ws[2] * mv);
+    }
+    if (wAir > 0) P.add('jl', airT + .2, wAir);
+    // upper-body layers: reload, flinch
+    const relOn = s.rel >= 0 && !dead; wRel += ((relOn ? 1 : 0) - wRel) * Math.min(1, dt * 10);
+    if (wRel > 1e-3 && s.rel >= 0) { const m = s.st === 2 ? P.arms : P.upper; P.fade(1 - wRel, m); P.add('rel', Math.min(1, s.rel) * C.rel.dur, wRel, m); }
+    wHit = !dead && s.hit < .75 ? Math.sin(Math.PI * s.hit / .75) * (s.st === 2 ? .4 : .8) : 0;
+    if (wHit > 1e-3) { P.fade(1 - wHit, P.upper); P.add('hit', .25 + s.hit * 1.1, wHit, P.upper); }
+    if (dead) { const e = Math.max(0, dead.t), wd = Math.min(1, e / .12); P.fade(1 - wd); P.add(dead.k, e, wd); }
+    P.end();
+    g.updateMatrixWorld(true); g.getWorldQuaternion(_qa);
+    // aim: bend the spine toward where the player looks
+    const aimOn = !dead && !s.sprint && !relOn && !s.swim;
+    wAim += ((aimOn ? 1 : 0) - wAim) * Math.min(1, dt * 9);
+    if (!dead) { const pk = s.pitch * (s.st === 2 ? .22 : .33) * (1 - .6 * (s.sprint ? 1 : 0)); _t.copy(X).applyQuaternion(_qa); for (const b of spine) rotWorld(b, _q.setFromAxisAngle(_t, pk)); }
+    // the gun: carried by the right hand as the clip moves it, or held on the line of sight while aiming
+    const gun = guns[cur], u = gun.userData, off = offs[cur];
+    B.R.hand.getWorldPosition(_gp); B.R.hand.getWorldQuaternion(_hq);
+    _gq.copy(_hq).multiply(off.q); _gp2.copy(off.p).applyQuaternion(_hq).add(_gp);   // gun as the hand carries it (world)
+    if (wAim > 1e-3) {
+      _gq2.setFromEuler(_eu.set(s.pitch, 0, 0, 'YXZ')).premultiply(_qa);
+      if (u.W.aim3) { chest.getWorldPosition(_gp); _gp.add(_ax2.fromArray(u.W.aim3).applyQuaternion(_gq2)); _gp2.lerp(_gp, wAim); }
+      _gq.slerp(_gq2, wAim);
+    }
+    gun.position.copy(g.worldToLocal(_gp2)); gun.quaternion.copy(_qa).invert().multiply(_gq); gun.updateMatrixWorld(true);
+    if (!dead) {
+      hold(B.R, true, gun, _pole.set(.5, -1, .25).applyQuaternion(_qa));
+      if ((u.hl || u.hl3) && wRel < .5 && wHit < .5) hold(B.L, false, gun, _pole.set(-.6, -1, .1).applyQuaternion(_qa), true);
+    }
+    // lens glint
+    if (u.lens) { glint.visible = s.glint > .02; glint.material.opacity = s.glint; glint.material.rotation += dt * .7; }
+    // hit spheres that follow the body: [x, y, z, radius, head]
+    const set = (i, a, b, r, hd) => { const h = hb[i]; a.getWorldPosition(_a); if (b) { b.getWorldPosition(_b); _a.lerp(_b, .5); } h[0] = _a.x; h[1] = _a.y; h[2] = _a.z; h[3] = r; h[4] = hd; };
+    set(0, head, null, .14, 1); _b.set(0, .09, 0).applyQuaternion(head.getWorldQuaternion(_q)); hb[0][0] += _b.x; hb[0][1] += _b.y; hb[0][2] += _b.z;
+    set(1, chest, null, .2, 0); set(2, spine[0], null, .19, 0); set(3, hips, null, .18, 0);
+    set(4, legs[0][0], legs[0][1], .11, 0); set(5, legs[1][0], legs[1][1], .11, 0); set(6, legs[0][1], legs[0][2], .09, 0); set(7, legs[1][1], legs[1][2], .09, 0);
+    set(8, arms[0][0], arms[0][1], .07, 0); set(9, arms[1][0], arms[1][1], .07, 0); set(10, chest, head, .12, 0);
+  }
+  g.userData = { setTeam, setWeapon, update, gun: () => guns[cur], hb, chest, head };
+  return g;
+}
+let _cloth = null;
+function CLOTH() {   // olive field-jacket weave with soft camouflage blotches
+  if (_cloth) return _cloth;
+  _cloth = tex(256, (x, s) => {
+    x.fillStyle = '#4b4a36'; x.fillRect(0, 0, s, s);
+    const blot = (c, n, r) => { x.fillStyle = c; for (let i = 0; i < n; i++) { const cx = Math.random() * s, cy = Math.random() * s, rr = r * (.5 + Math.random()); for (const [dx, dy] of [[0, 0], [s, 0], [-s, 0], [0, s], [0, -s]]) { x.beginPath(); x.ellipse(cx + dx, cy + dy, rr, rr * (.4 + Math.random() * .5), Math.random() * 3, 0, 6.3); x.fill(); } } };
+    blot('#5d5a3d', 14, 26); blot('#37382a', 10, 20); blot('#6b6146', 6, 14);
+    const im = x.getImageData(0, 0, s, s), d = im.data;
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) { const k = (j * s + i) * 4, w = ((i + j) % 4 < 2 ? 10 : -10) + (Math.random() - .5) * 18; d[k] += w; d[k + 1] += w; d[k + 2] += w; }
+    x.putImageData(im, 0, 0);
+  });
+  _cloth.repeat.set(2, 1); return _cloth;
+}
+let _glint = null;
+function GLINT() {
+  if (_glint) return _glint;
+  _glint = tex(128, (x, s) => {
+    const g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.12, 'rgba(255,240,200,.8)'); g.addColorStop(.4, 'rgba(255,220,150,.12)'); g.addColorStop(1, 'rgba(255,200,120,0)');
+    x.fillStyle = g; x.fillRect(0, 0, s, s); x.globalCompositeOperation = 'lighter';
+    for (const [w, a] of [[s * .5, 0], [s * .5, Math.PI / 2], [s * .28, Math.PI / 4], [s * .28, -Math.PI / 4]]) { x.save(); x.translate(s / 2, s / 2); x.rotate(a); const l = x.createLinearGradient(-w, 0, w, 0); l.addColorStop(0, 'rgba(255,240,210,0)'); l.addColorStop(.5, 'rgba(255,250,235,.9)'); l.addColorStop(1, 'rgba(255,240,210,0)'); x.fillStyle = l; x.fillRect(-w, -1.5, w * 2, 3); x.restore(); }
+  });
+  return _glint;
+}
+/* the player's own arms in first person, hands placed on the weapon in view */
+/* ---------- the SWAT character (Mixamo "Swat Guy"): skinned mesh rebuilt from its bind pose ---------- */
+// arms: only the forearms and gloved hands, for the first-person view
+function swatGeometry(A, arms) {
+  const key = arms ? 'armsGeo' : 'bodyGeo'; if (A.swat[key]) return A.swat[key];
+  const j = A.swat, gm = new THREE.BufferGeometry(), si = dec(j.si, Uint8Array), sw = dec(j.sw, Uint8Array);
+  gm.setAttribute('position', new THREE.BufferAttribute(dec(j.v, Float32Array), 3)); gm.setAttribute('normal', new THREE.BufferAttribute(dec(j.n, Float32Array), 3));
+  gm.setAttribute('uv', new THREE.BufferAttribute(dec(j.uv, Float32Array), 2)); gm.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(Array.from(si), 4));
+  gm.setAttribute('skinWeight', new THREE.BufferAttribute(sw, 4, true));
+  let idx = dec(j.i, Uint16Array), groups = j.groups;
+  if (arms) {
+    const keep = new Set(j.bones.map((b, i) => /ForeArm|Hand/.test(b[0]) ? i : -1).filter(i => i >= 0));
+    const dom = v => { let bi = 0, bw = -1; for (let c = 0; c < 4; c++) if (sw[v * 4 + c] > bw) { bw = sw[v * 4 + c]; bi = si[v * 4 + c]; } return bi; };
+    const out = [], ng = [];
+    for (const [st, ct, mi] of groups) { const s0 = out.length; for (let i = st; i < st + ct; i += 3) if (keep.has(dom(idx[i])) && keep.has(dom(idx[i + 1])) && keep.has(dom(idx[i + 2]))) out.push(idx[i], idx[i + 1], idx[i + 2]); ng.push([s0, out.length - s0, mi]); }
+    idx = new Uint16Array(out); groups = ng;
+  }
+  gm.setIndex(new THREE.BufferAttribute(idx, 1)); for (const [st, ct, mi] of groups) gm.addGroup(st, ct, mi);
+  gm.computeBoundingSphere();
+  return (A.swat[key] = gm);
+}
+function swatMaterials(A) {
+  const T = A.tx;
+  return [new THREE.MeshStandardMaterial({ map: T.fpa0_d, normalMap: T.fpa0_n, roughness: .9 }), new THREE.MeshStandardMaterial({ map: T.fpa1_d, normalMap: T.fpa1_n, roughness: .7 })];
+}
+// every frame starts from the bind pose, so finger curls and wrist turns never pile up on last frame's
+function restPose(model) {
+  const list = []; model.traverse(o => { if (o.isBone) list.push([o, o.position.clone(), o.quaternion.clone()]); });
+  return () => { for (const [o, p, q] of list) { o.position.copy(p); o.quaternion.copy(q); } };
+}
+function makeSwat(A, arms = false) {
+  const j = A.swat, root = new THREE.Group(); root.name = 'Character'; root.scale.setScalar(.01); root.rotation.y = Math.PI;   // cm -> m, turned to face -Z like the rest of the game
+  const Wb = j.bones.map(b => new THREE.Matrix4().fromArray(b[2])), bones = j.bones.map(b => { const o = new THREE.Bone(); o.name = b[0]; return o; }), m = new THREE.Matrix4();
+  j.bones.forEach((b, i) => { const p = b[1]; m.copy(p >= 0 ? Wb[p] : new THREE.Matrix4()).invert().multiply(Wb[i]); m.decompose(bones[i].position, bones[i].quaternion, bones[i].scale); (p >= 0 ? bones[p] : root).add(bones[i]); });
+  const mats = swatMaterials(A), mesh = new THREE.SkinnedMesh(swatGeometry(A, arms), mats); mesh.frustumCulled = false; root.add(mesh);
+  const g = new THREE.Group(); g.add(root); g.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(bones));
+  g.userData = { mesh, mats }; return g;
+}
+export function makeFpBody(A) {
+  const g = new THREE.Group(), model = makeSwat(A, true); g.add(model);
+  const B = rig(model), reset = restPose(model);
+  const len = S => S.fore.position.length() * .01 + S.hand.position.length() * .01;   // bone offsets are in the rig's centimetres
+  const anchor = { R: new THREE.Vector3(.24, -.5, .12), L: new THREE.Vector3(-.3, -.5, -.02) }, _sh = new THREE.Vector3(), _cp = new THREE.Vector3();
+  // hand poses in the gun's own frame: p wrist position, f finger direction, n palm direction
+  const P = {
+    bolt: { p: [.1, -.005, .03], f: [-.45, -.05, -.89], n: [-.7, .65, .1], curl: 1.25 },        // right hand on the bolt knob (follows the bolt)
+    feed: { p: [-.035, .1, -.01], f: [.35, -.35, -.87], n: [.25, -.95, .1], curl: .7 },         // left hand pressing rounds in from the top
+    mag: { p: [-.02, -.13, .13], f: [.3, .45, -.84], n: [.2, .4, .3], curl: 1.1 },             // left hand on the pistol's magazine well
+    rack: { p: [-.05, .11, .15], f: [.55, -.4, -.73], n: [.5, -.85, 0], curl: 1.2 },           // left hand gripping the pistol slide from above
+  };
+  const tP = new THREE.Vector3(), tF = new THREE.Vector3(), tN = new THREE.Vector3(), oP = new THREE.Vector3(), oF = new THREE.Vector3(), oN = new THREE.Vector3(), gq = new THREE.Quaternion(), down = new THREE.Vector3();
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // a hand pose from the gun: position (optionally on a moving part) and directions, all in world space
+  const pose = (gun, spec, outP, outF, outN, part) => { (part || gun).localToWorld(outP.fromArray(spec.p)); gun.getWorldQuaternion(gq); outF.fromArray(spec.f).normalize().applyQuaternion(gq); outN.fromArray(spec.n).normalize().applyQuaternion(gq); };
+  const mix = (w, p2, f2, n2) => { tP.lerp(p2, w); tF.lerp(f2, w).normalize(); tN.lerp(n2, w).normalize(); };
+  // a: { bolt: hand-on-bolt weight 0..1, rel: reload progress 0..1 or -1 }
+  g.userData.update = (dt, gun, qView, a = {}) => {
+    if (!B) return;
+    reset(); g.updateMatrixWorld(true);
+    const U = gun.userData, W = U.W, rifle = W.id === 'rifle', rel = a.rel ?? -1;
+    g.parent.getWorldPosition(_cp); down.set(0, -.75, -.15).applyQuaternion(qView).add(_cp);   // below the bottom edge of the view
+    // right hand: grip, or the bolt while working it
+    const spR = W.hr; pose(gun, spR, tP, tF, tN); let curlR = spR.curl;
+    const wb = a.bolt || 0; if (wb > 0 && U.mover) { pose(gun, P.bolt, oP, oF, oN, U.mover); mix(wb, oP, oF, oN); curlR += (P.bolt.curl - curlR) * wb; }
+    shoulderAt(B.R, tP, anchor.R, qView); holdAt(B.R, true, tP, tF, tN, curlR, _pole.set(.6, -1, .4).applyQuaternion(qView));
+    // left hand: handguard (rifle), or the reload choreography; the pistol is held one-handed otherwise
+    let wl = 0;
+    if (rifle) {
+      pose(gun, W.hl, tP, tF, tN); wl = 1; let curl = W.hl.curl;
+      if (rel >= 0) {   // to the pouch below, back up to thumb rounds in through the top, then back to the handguard
+        const away = sm(.16, .3, rel) * (1 - sm(.36, .48, rel)), feed = sm(.4, .5, rel) * (1 - sm(.7, .8, rel));
+        oP.copy(down); mix(away, oP, tF, tN);
+        if (feed > 0) { pose(gun, P.feed, oP, oF, oN); oP.y -= Math.max(0, Math.sin((rel - .5) / .2 * Math.PI * 3)) * .025; mix(feed, oP, oF, oN); curl += (P.feed.curl - curl) * feed; }
+      }
+      shoulderAt(B.L, tP, anchor.L, qView); holdAt(B.L, false, tP, tF, tN, curl, _pole.set(-.5, -1, .25).applyQuaternion(qView));
+    } else if (rel >= 0) {   // pistol: free hand comes up to swap the magazine, then racks the slide
+      const up1 = sm(.04, .16, rel) * (1 - sm(.24, .34, rel)), up2 = sm(.4, .52, rel) * (1 - sm(.62, .68, rel)), rk = sm(.64, .72, rel) * (1 - sm(.86, .96, rel));
+      tP.copy(down); pose(gun, P.mag, oP, oF, oN); tF.copy(oF); tN.copy(oN);
+      const magW = Math.max(up1, up2); oP.y -= (rel > .2 && rel < .3 ? (rel - .2) * .6 : 0); mix(magW, oP, oF, oN);
+      if (rk > 0) { pose(gun, P.rack, oP, oF, oN); oP.addScaledVector(_d1.set(0, 0, 1).applyQuaternion(gq), sm(.76, .82, rel) * .04 * (1 - sm(.84, .88, rel))); mix(rk, oP, oF, oN); }
+      wl = Math.max(magW, rk, .001);
+      shoulderAt(B.L, tP, anchor.L, qView); holdAt(B.L, false, tP, tF, tN, P.mag.curl, _pole.set(-.5, -1, .25).applyQuaternion(qView));
+    }
+    if (!wl) { B.L.arm.position.set(0, -500, 0); B.L.arm.updateMatrixWorld(true); }   // free arm out of sight
+  };
+  function shoulderAt(S, target, anc, qView) {
+    g.parent.getWorldPosition(_cp); _sh.copy(anc).applyQuaternion(qView).add(_cp);
+    const L = len(S) * .9, d = _sh.distanceTo(target); if (d > L) _sh.sub(target).multiplyScalar(L / d).add(target);
+    S.arm.position.copy(S.arm.parent.worldToLocal(_sh)); S.arm.updateMatrixWorld(true);
+  }
+  g.userData.anchor = anchor;
+  return g;
+}

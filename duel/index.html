@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>듀얼 필드</title>
+<meta name="claude:search" content="듀얼 필드는 브라우저에서 하는 3D 1대1 FPS 시가전입니다. 같은 방 코드로 들어온 친구와 불타는 해 질 녘 도심 대로에서 저격 소총과 권총으로 먼저 10킬을 따면 이깁니다. 블렌더로 만든 빌딩과 거리, 타고 다니며 터트릴 수 있는 자동차, 연기와 불길, 히트 마커와 킬 확인, 미니맵과 킬피드가 있고 혼자일 땐 연습 표적을 쏩니다. 배틀그라운드나 카운터스트라이크 같은 슈팅 게임과 비슷합니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 짧고 건조한 작전 브리핑 말투
+   IDEA: 불타는 도심 한복판의 1대1 시가전, 화면 위에 얹힌 전술 장비 같은 HUD
+   PICTURE: 화면 전체가 3D 도시, 로비는 왼쪽 어두운 브리핑 패널
+   COLOUR and TYPE: 숯 #0c0e11 / 불씨 호박색 #ffb020 / 경고 빨강 #ff4d3d / 뼈색 #f3f1ec, Barlow Condensed(숫자·라벨) + Noto Sans KR
+   LAYOUT: 풀스크린 캔버스, 모서리마다 유리 패널 HUD, 가운데 조준점과 히트 마커 */
+:root{color-scheme:dark;--ink:#f3f1ec;--dim:rgba(243,241,236,.62);--faint:rgba(243,241,236,.38);--panel:rgba(12,14,17,.58);--line:rgba(255,255,255,.09);--amb:#ffb020;--hot:#ff4d3d;--me:#3dd6c6;--ok:#7ee08a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0c0e11;color:var(--ink);font:15px/1.5 "Noto Sans KR",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#game{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+.big{font-family:"Barlow Condensed","Noto Sans KR",sans-serif;font-weight:700;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;min-height:44px;padding:0 18px}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:5px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-bottom-width:2px;font:600 12px "Barlow Condensed","Noto Sans KR",sans-serif;color:var(--ink);letter-spacing:.04em}
+.hide{display:none!important}
+.lbl{font:600 11px/1 "Barlow Condensed","Noto Sans KR",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--faint)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<style>
+/* ---------- lobby: briefing panel on the left, the burning city behind ---------- */
+#lobby{position:fixed;inset:0;z-index:20;display:flex;background:linear-gradient(90deg,rgba(8,9,11,.94) 0,rgba(8,9,11,.86) 400px,rgba(8,9,11,.35) 620px,rgba(8,9,11,0) 78%)}
+#lobby .side{width:min(460px,100%);height:100%;overflow:auto;padding:40px 40px 28px;display:flex;flex-direction:column;gap:18px;scrollbar-width:thin}
+.tag{display:inline-flex;align-items:center;gap:8px;font:600 12px/1 "Barlow Condensed","Noto Sans KR",sans-serif;letter-spacing:.2em;color:var(--amb)}
+.tag::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--amb);box-shadow:0 0 10px var(--amb);animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.35}}
+#lobby h1{margin:10px 0 0;font-size:clamp(64px,10vw,92px);line-height:.86;letter-spacing:-.01em;text-transform:uppercase}
+#lobby h1 em{font-style:normal;color:var(--amb)}
+.ko{margin:8px 0 0;font-weight:900;font-size:15px;letter-spacing:.32em;color:var(--dim)}
+.lead{margin:0;color:var(--dim);max-width:34ch}
+.fields{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.field label,.field .lbl{display:block;margin-bottom:7px}
+input[type=text],select{width:100%;font:inherit;font-size:15px;color:var(--ink);background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-height:44px;transition:border-color .15s,background .15s}
+input[type=text]:hover,select:hover{border-color:rgba(255,255,255,.2)}
+input[type=text]:focus,select:focus{background:rgba(255,255,255,.08);border-color:var(--amb);outline:none}
+select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--dim) 50%),linear-gradient(135deg,var(--dim) 50%,transparent 50%);background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px}
+select option{color:#111}
+.sw{display:flex;gap:8px}
+.sw button{width:34px;min-height:34px;padding:0;border-radius:7px;border:2px solid transparent;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25);transition:transform .12s}
+.sw button:hover{transform:translateY(-2px)}
+.sw button[aria-pressed=true]{border-color:var(--ink);transform:translateY(-2px)}
+.sens{display:flex;gap:10px;align-items:center;min-height:44px}
+.sens input{flex:1;accent-color:var(--amb)}
+.sens span{font:700 16px "Barlow Condensed",sans-serif;width:24px;text-align:right}
+.go{position:relative;width:100%;min-height:56px;background:var(--amb);color:#1a1205;font:900 17px "Noto Sans KR",sans-serif;letter-spacing:.06em;border-radius:8px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);transition:filter .15s,transform .1s}
+.go::after{content:"▸";margin-left:10px}
+.go:hover{filter:brightness(1.1)}.go:active{transform:translateY(1px)}
+.go:disabled{opacity:.55;cursor:wait}.go:disabled::after{content:""}
+.ghost{background:rgba(255,255,255,.07);color:var(--ink);border:1px solid var(--line)}
+.ghost:hover{background:rgba(255,255,255,.12)}
+.net{display:flex;gap:9px;align-items:center;font-size:13px;color:var(--dim);margin:-4px 0 0}
+.dot{width:8px;height:8px;border-radius:50%;background:#6b6f76;flex:none}
+.dot.on{background:var(--ok);box-shadow:0 0 10px var(--ok)}
+#others{list-style:none;padding:0;margin:-6px 0 0;display:grid;gap:6px}
+#others:empty{display:none}
+#others li{display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:8px;padding:6px 6px 6px 12px;font-size:13px}
+#others li button{min-height:34px;padding:0 12px;background:var(--amb);color:#1a1205;font-weight:700;font-size:13px}
+details.more{border-top:1px solid var(--line);padding-top:14px}
+details.more summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary::after{content:"+";font:600 18px "Barlow Condensed";color:var(--dim)}
+details.more[open] summary::after{content:"–"}
+.keys{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;font-size:13px;color:var(--dim);margin:14px 0 0;align-items:center}
+.keys div{display:flex;gap:4px;flex-wrap:wrap}
+.share{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.credit{margin:auto 0 0;font-size:11px;color:var(--faint);line-height:1.6}
+.brief{position:fixed;right:32px;bottom:28px;display:flex;gap:22px;pointer-events:none}
+.brief div{display:grid;gap:4px;text-align:right}
+.brief b{font:700 26px/1 "Barlow Condensed","Noto Sans KR",sans-serif}
+@media(max-width:760px){#lobby{background:rgba(8,9,11,.88)}#lobby .side{padding:28px 22px}.brief{display:none}}
+
+/* ---------- pause and end-of-round ---------- */
+#pause,#banner{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(8,9,11,.55);backdrop-filter:blur(3px);z-index:20}
+.card{width:min(420px,100%);background:rgba(14,16,20,.92);border:1px solid var(--line);border-radius:12px;padding:28px 26px 24px;box-shadow:0 30px 80px rgba(0,0,0,.5);position:relative;overflow:hidden}
+.card::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:var(--amb)}
+.card h2{margin:8px 0 0;font-size:56px;line-height:.9;text-transform:uppercase}
+.card p{margin:10px 0 20px;color:var(--dim)}
+.card .row{margin-top:10px}
+#banner .card{text-align:center}
+#banner.win .card::before{background:var(--ok)}#banner.lose .card::before{background:var(--hot)}
+</style>
+<div id="lobby">
+  <aside class="side">
+    <div>
+      <span class="tag">OPERATION · 팀 시가전</span>
+      <h1 class="big">Duel<br><em>Field</em></h1>
+      <p class="ko">듀얼 필드</p>
+    </div>
+    <p class="lead">불타는 도심 대로의 팀 시가전. 2분마다 전투기가 날아와 미사일을 퍼붓는다. 같은 방 코드로 들어오면 레드·블루 팀으로 번갈아 나뉘고, 먼저 100킬을 딴 팀이 이긴다.</p>
+    <div class="fields">
+      <div class="row">
+        <div class="field"><label class="lbl" for="nick">콜사인</label><input id="nick" type="text" maxlength="12" autocomplete="off"></div>
+        <div class="field"><label class="lbl" for="code">방 코드</label><input id="code" type="text" maxlength="20" value="duel" autocomplete="off" spellcheck="false"></div>
+      </div>
+      <div class="sw hide" id="sw"></div>
+      <div class="row">
+        <div class="field"><label class="lbl" for="sens">마우스 감도</label><div class="sens"><input id="sens" type="range" min="8" max="50" value="22"><span id="sensv">22</span></div></div>
+        <div class="field"><label class="lbl" for="qual">그래픽</label><select id="qual"><option value="high">높음</option><option value="mid" selected>보통</option><option value="low">낮음 (빠름)</option></select></div>
+      </div>
+      <div class="field"><label class="lbl" for="tod">시간대</label><select id="tod"><option value="night" selected>밤 · 불타는 도시와 조명탄</option><option value="day">해 질 녘 · 연기 낀 노을</option></select></div>
+    </div>
+    <button class="go" id="join" disabled>불러오는 중…</button>
+    <div class="net"><span class="dot" id="ndot"></span><span id="ntext">실시간 연결 확인 중…</span></div>
+    <ul id="others"></ul>
+    <details class="more">
+      <summary class="lbl">조작법</summary>
+      <div class="keys">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>이동 · <kbd>Shift</kbd> 달리기 · <kbd>Space</kbd> 점프</span>
+        <div><kbd>C</kbd><kbd>Z</kbd></div><span>앉기 · 엎드리기</span>
+        <div><kbd>좌클릭</kbd></div><span>사격 · <kbd>우클릭</kbd>/<kbd>F</kbd> 조준 · 조준 중 <kbd>Shift</kbd> 숨 참기</span>
+        <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></div><span>저격 소총 · 권총 · 칼 · 수류탄(부활마다 3개, 팀도 다쳐요) · 휠/<kbd>Q</kbd>로 바꾸기</span>
+        <div><kbd>R</kbd></div><span>재장전</span>
+        <div><kbd>E</kbd></div><span>차 타기·내리기 · 운전 <kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> · <kbd>Space</kbd> 브레이크</span>
+        <div><kbd>Tab</kbd></div><span>점수판 (누르고 있는 동안)</span>
+        <div><kbd>Esc</kbd></div><span>일시정지 (게임은 계속 진행돼요)</span>
+      </div>
+    </details>
+    <div class="share">친구 초대: 이 페이지를 공유하고 같은 방 코드를 알려주세요. <claude-share></claude-share><claude-people></claude-people></div>
+    <p class="credit">지형·건물 질감과 총 모델은 Poly Haven(CC0), 병사 모델(Swat Guy)과 동작은 Mixamo. 도시는 블렌더로 제작. 소리: 총성 Vincent Sevedge(CC BY 3.0), 발소리·충격음 Kenney·OpenGameArt(CC0), 폭발·충돌·전장·불·사이렌·제트기 녹음 Freesound(CC0: qubodup, derplayer, tommccann, squareal, magnuswaker, NenadSimic, Mr_KeybOred, Henrythetrain, NHMWretched, adrilahan, iainmccurdy, SuperPhat, TheWoodlandNomad, avrahamy, Kneeling, torn.rugged.audio.35).</p>
+  </aside>
+  <div class="brief"><div><span class="lbl">모드</span><b>RED VS BLUE</b></div><div><span class="lbl">목표</span><b>100 KILLS</b></div><div><span class="lbl">장비</span><b>소총 · 권총 · 칼 · 수류탄 · 차량</b></div></div>
+</div>
+
+<style>
+/* ---------- in-game HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:"Noto Sans KR",sans-serif}
+.panel{background:linear-gradient(180deg,rgba(12,14,17,.62),rgba(12,14,17,.44));border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(8px)}
+#mmw{position:absolute;left:18px;top:18px;width:176px;height:176px;padding:3px;border-radius:14px}
+#mm{width:170px;height:170px;display:block;border-radius:11px}
+#mmw .n{position:absolute;top:6px;left:50%;transform:translateX(-50%);font:700 11px "Barlow Condensed";letter-spacing:.1em;color:var(--amb)}
+#score{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:2px;white-space:nowrap}
+#score .side{display:flex;align-items:center;gap:12px;padding:6px 16px;background:rgba(12,14,17,.6);backdrop-filter:blur(8px)}
+#score .me{border-radius:10px 0 0 10px;border-left:3px solid var(--mc,var(--me))}
+#score .op{border-radius:0 10px 10px 0;border-right:3px solid var(--oc,var(--hot))}
+#score .n{font-size:13px;color:var(--dim);max-width:110px;overflow:hidden;text-overflow:ellipsis}
+#score .k{font-size:38px;line-height:1;min-width:26px;text-align:center}
+#score[data-mine="0"] .me,#score[data-mine="1"] .op{background:rgba(12,14,17,.82);box-shadow:inset 0 -2px 0 currentColor}
+#score[data-mine="0"] .me{color:var(--mc)}#score[data-mine="1"] .op{color:var(--oc)}
+#score .mid{display:grid;place-items:center;padding:0 12px;background:rgba(12,14,17,.75)}
+#score .vs{font:700 13px "Barlow Condensed";color:var(--faint);letter-spacing:.1em}
+#score .goal{font:600 9px "Barlow Condensed";color:var(--amb);letter-spacing:.16em}
+#status{position:absolute;top:78px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--dim);background:rgba(12,14,17,.55);padding:5px 14px;border-radius:999px;white-space:nowrap;backdrop-filter:blur(6px)}
+#feed{position:absolute;right:18px;top:18px;display:grid;gap:5px;justify-items:end;max-width:42vw}
+#feed div{background:rgba(12,14,17,.62);padding:5px 12px 5px 10px;border-radius:6px;font-size:13px;border-left:3px solid var(--faint);transition:opacity .5s;backdrop-filter:blur(6px);animation:slin .25s ease-out}
+@keyframes slin{from{transform:translateX(16px);opacity:0}}
+#feed .k{border-left-color:var(--amb)}#feed .x{border-left-color:var(--hot)}
+#hp{position:absolute;left:18px;bottom:18px;width:min(300px,42vw);padding:12px 16px 12px}
+#hp .top{display:flex;align-items:baseline;gap:10px}
+#hp .v{font-size:46px;line-height:.9}
+#hp .bar{position:relative;height:8px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden;margin-top:9px}
+#hp .bar i{display:block;height:100%;width:100%;background:var(--ink);transition:width .15s,background .2s}
+#hp .bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),rgba(12,14,17,.9) calc(10% - 2px) 10%)}
+#hp small{display:block;margin-top:7px;font-size:12px;color:var(--dim)}
+#ammo{position:absolute;right:18px;bottom:18px;padding:12px 16px;text-align:right;min-width:200px}
+#ammo .v{display:flex;justify-content:flex-end;align-items:baseline;gap:6px;margin-top:4px}
+#amv{font-size:52px;line-height:.85}
+#amh{font:600 20px "Barlow Condensed";color:var(--faint)}
+#pips{display:flex;justify-content:flex-end;gap:3px;margin-top:8px}
+#pips i{width:6px;height:14px;border-radius:1px;background:var(--amb)}
+#pips i.e{background:rgba(255,255,255,.14)}
+#pips.p i{width:4px;height:11px}
+#pips.n i{width:12px;height:12px;border-radius:50%;background:#7d8a52}#pips.n i.e{background:rgba(255,255,255,.14)}
+#ammo small{display:block;margin-top:7px;font-size:12px;color:var(--dim)}
+/* crosshair: four ticks that open with movement, and a dot */
+#cross{position:absolute;left:50%;top:50%;width:0;height:0;transition:opacity .1s}
+#cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
+#cross .t,#cross .b{width:2px;height:9px;left:-1px}#cross .l,#cross .r{height:2px;width:9px;top:-1px}
+#cross em{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
+/* hit marker: four diagonal strokes that punch in; red for the head, bigger red for a kill, amber on a vehicle */
+#hitm{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
+#hitm i{position:absolute;width:3px;height:11px;margin:-5.5px 0 0 -1.5px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.5);border-radius:1px}
+#hitm i:nth-child(1){transform:rotate(45deg) translateY(-14px)}#hitm i:nth-child(2){transform:rotate(135deg) translateY(-14px)}
+#hitm i:nth-child(3){transform:rotate(225deg) translateY(-14px)}#hitm i:nth-child(4){transform:rotate(315deg) translateY(-14px)}
+#hitm.on{animation:hm .32s ease-out}
+#hitm.head i,#hitm.kill i{background:var(--hot)}
+#hitm.car i{background:var(--amb)}
+#hitm.kill{animation:hmk .6s ease-out}
+#hitm.kill i{width:4px;height:16px;margin:-8px 0 0 -2px}
+@keyframes hm{0%{opacity:1;transform:scale(1.55)}35%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@keyframes hmk{0%{opacity:1;transform:scale(1.9) rotate(12deg)}30%{opacity:1;transform:scale(1.1) rotate(0)}100%{opacity:0;transform:scale(1.15)}}
+#dmgs{position:absolute;left:50%;top:50%;width:0;height:0}
+#dmgs span{position:absolute;left:22px;top:-30px;font:700 22px "Barlow Condensed","Noto Sans KR",sans-serif;color:#fff;text-shadow:0 2px 6px rgba(0,0,0,.7);white-space:nowrap;animation:dn .85s ease-out forwards}
+#dmgs span.head{color:var(--hot);font-size:26px}#dmgs span.kill{color:var(--hot);font-size:28px}#dmgs span.car{color:var(--amb);font-size:18px}
+@keyframes dn{0%{opacity:0;transform:translate(0,8px) scale(.7)}15%{opacity:1;transform:translate(0,0) scale(1.1)}100%{opacity:0;transform:translate(14px,-34px) scale(1)}}
+#kc{position:absolute;left:50%;top:63%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;opacity:0;white-space:nowrap}
+#kc.on{animation:kc 1.9s ease-out}
+#kc b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;border:2px solid var(--hot);color:var(--hot);font:700 18px "Barlow Condensed"}
+#kc span{font:900 20px "Noto Sans KR";text-shadow:0 2px 10px rgba(0,0,0,.7)}
+#kc span small{display:block;font:600 11px "Barlow Condensed","Noto Sans KR";letter-spacing:.18em;color:var(--hot)}
+@keyframes kc{0%{opacity:0;transform:translate(-50%,10px) scale(.9)}10%{opacity:1;transform:translate(-50%,0) scale(1.04)}18%{transform:translate(-50%,0) scale(1)}80%{opacity:1}100%{opacity:0}}
+#vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,15,8,.55));opacity:0;transition:opacity .25s}
+#ddir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .6s}
+#ddir i{position:absolute;left:-32px;top:-130px;width:64px;height:18px;border-radius:50% 50% 0 0;border-top:5px solid var(--hot);filter:drop-shadow(0 0 6px var(--hot))}
+#scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0,transparent min(41vw,41vh),rgba(0,0,0,.6) min(42vw,42vh),#000 min(45vw,45vh))}
+#scope i,#scope b{position:absolute;background:rgba(0,0,0,.85)}#scope i{left:0;right:0;top:50%;height:1.5px;margin-top:-.75px}#scope b{top:0;bottom:0;left:50%;width:1.5px;margin-left:-.75px}
+#msg{position:absolute;left:50%;top:58%;transform:translateX(-50%);font-size:30px;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.8);white-space:nowrap}
+/* vehicle */
+#veh{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:grid;justify-items:center;gap:6px;padding:10px 22px 10px;text-align:center}
+#veh .spd{display:flex;align-items:baseline;gap:6px}
+#vspd{font-size:46px;line-height:.9}
+#veh .spd small{font:600 13px "Barlow Condensed";color:var(--faint);letter-spacing:.1em}
+#veh .vbar{width:180px;height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+#veh .vbar i{display:block;height:100%;width:100%;background:var(--ok);transition:width .2s,background .2s}
+#veh>small{font-size:12px;color:var(--dim)}
+#vhint{position:absolute;left:50%;top:calc(50% + 56px);transform:translateX(-50%);display:flex;gap:8px;align-items:center;padding:7px 14px 7px 8px;font-size:14px;font-weight:700;border-radius:999px}
+#raid{position:absolute;top:116px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 10px;border-radius:10px;background:rgba(120,12,8,.72);border:1px solid rgba(255,80,60,.6);box-shadow:0 0 30px rgba(255,40,20,.35);animation:rpulse 1s ease-in-out infinite;white-space:nowrap}
+#raid .ic{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#ff4d3d;color:#1a0503;font:900 20px "Barlow Condensed"}
+#raid b{display:block;font:900 16px "Noto Sans KR";letter-spacing:.08em}#raid small{font-size:11px;color:rgba(255,230,220,.8)}
+#raidt{font-size:34px;line-height:1;min-width:30px;text-align:center}
+@keyframes rpulse{50%{box-shadow:0 0 50px rgba(255,40,20,.6);background:rgba(150,16,10,.8)}}
+#kcam{position:absolute;left:50%;top:22%;transform:translateX(-50%);display:grid;justify-items:center;gap:4px;padding:14px 26px;background:linear-gradient(90deg,transparent,rgba(12,14,17,.72) 20%,rgba(12,14,17,.72) 80%,transparent);text-align:center;animation:slin .3s ease-out}
+#kcam .lbl{color:var(--hot);letter-spacing:.3em}
+#kcam b{font:900 30px "Noto Sans KR";text-shadow:0 2px 10px rgba(0,0,0,.6)}
+#kcam small{font:600 14px "Barlow Condensed","Noto Sans KR";color:var(--dim);letter-spacing:.06em}
+#board{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,94vw);padding:18px 20px 20px;background:rgba(10,12,15,.86);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(10px)}
+#board .bh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px}#board .bh small{color:var(--dim);font-size:12px}
+#board .bt{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#board section{border-top:3px solid var(--c);background:rgba(255,255,255,.03);border-radius:4px}
+#board .t0{--c:#ff4d3d}#board .t1{--c:#3d8bff}
+#board header{display:flex;justify-content:space-between;align-items:center;padding:8px 12px}#board header b{color:var(--c);font-size:15px}#board .ts{font-size:30px;line-height:1}
+#board table{width:100%;border-collapse:collapse;font-size:13px}
+#board th{font:600 11px "Barlow Condensed","Noto Sans KR";letter-spacing:.12em;color:var(--faint);text-align:right;padding:4px 12px}#board th:first-child,#board td:first-child{text-align:left}
+#board td{padding:6px 12px;text-align:right;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+#board tr.me td{background:rgba(255,176,32,.1);color:var(--amb);font-weight:700}#board td.empty{color:var(--faint);text-align:center!important}
+@media(max-width:600px){#mmw{width:126px;height:126px}#mm{width:120px;height:120px}#score .k{font-size:28px}#status{top:66px;font-size:12px}#hp .v,#amv{font-size:36px}}
+</style>
+<div id="hud" class="hide">
+  <div id="scope"><i></i><b></b></div>
+  <div id="vig"></div>
+  <div id="mmw" class="panel"><canvas id="mm" width="168" height="168"></canvas><span class="n">N</span></div>
+  <div id="score"><div class="side me"><span class="n" id="sMeN">나</span><span class="k big" id="sMeK">0</span></div><div class="mid"><span class="vs">VS</span><span class="goal" id="goal">FIRST TO 100</span></div><div class="side op"><span class="k big" id="sOpK">0</span><span class="n" id="sOpN">상대</span></div></div>
+  <div id="status"></div>
+  <div id="feed"></div>
+  <div id="cross"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><em></em></div>
+  <div id="hitm"><i></i><i></i><i></i><i></i></div>
+  <div id="dmgs"></div>
+  <div id="kc"><b>✕</b><span><small>ELIMINATED</small><span id="kcn"></span></span></div>
+  <div id="ddir"><i></i></div>
+  <div id="msg" class="big"></div>
+  <div id="hp" class="panel"><div class="top"><span class="lbl">Health</span></div><div class="v big" id="hpv">100</div><div class="bar"><i id="hpb"></i></div><small id="stn">서 있음</small></div>
+  <div id="ammo" class="panel"><span class="lbl" id="wname">저격 소총</span><div class="v"><span class="big" id="amv">5</span><span id="amh">/ 5</span></div><div id="pips"></div><small id="amk"></small></div>
+  <div id="veh" class="panel hide"><div class="spd"><span class="big" id="vspd">0</span><small>KM/H</small></div><div class="vbar"><i id="vhp"></i></div><small><kbd>W</kbd><kbd>S</kbd> 가속·후진 · <kbd>A</kbd><kbd>D</kbd> 핸들 · <kbd>Space</kbd> 브레이크 · <kbd>E</kbd> 내리기</small></div>
+  <div id="raid" class="hide"><span class="ic">!</span><span><b>공습 경보</b><small>빨간 원 밖으로 피하세요 · 팀 상관없이 맞아요</small></span><span class="big" id="raidt">10</span></div>
+  <div id="kcam" class="hide"><span class="lbl" id="kct">KILLED BY</span><b id="kcn2"></b><small id="kcw"></small></div>
+  <div id="board" class="hide"><div class="bh"><span class="lbl">SCOREBOARD · 100킬 먼저 딴 팀 승리</span><small id="bdcode"></small></div>
+    <div class="bt"><section id="bd0" class="t0"><header><b>레드</b><span class="ts big">0</span></header><table><thead><tr><th>이름</th><th>킬</th><th>데스</th><th>K/D</th></tr></thead><tbody></tbody></table></section>
+    <section id="bd1" class="t1"><header><b>블루</b><span class="ts big">0</span></header><table><thead><tr><th>이름</th><th>킬</th><th>데스</th><th>K/D</th></tr></thead><tbody></tbody></table></section></div></div>
+  <div id="vhint" class="panel hide"><kbd>E</kbd><span id="vhintt">차 타기</span></div>
+</div>
+
+<div id="pause" class="hide">
+  <div class="card">
+    <span class="tag">PAUSED</span>
+    <h2 class="big">일시정지</h2>
+    <p>게임은 계속 진행 중이에요. 상대가 쏠 수 있으니 빨리 돌아가세요.</p>
+    <button class="go" id="resume">계속하기</button>
+    <div class="row"><button class="ghost" id="leave">로비로 나가기</button><span></span></div>
+  </div>
+</div>
+
+<div id="banner" class="hide">
+  <div class="card">
+    <span class="tag" id="bTag">ROUND OVER</span>
+    <h2 class="big" id="bTitle">승리</h2>
+    <p id="bText"></p>
+    <button class="go" id="rematch">한 판 더</button>
+  </div>
+</div>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script>
+{const fail=t=>{const n=document.getElementById('ntext');if(n&&!window.__duelReady){n.textContent=t;const j=document.getElementById('join');j.textContent='불러오지 못했어요';}};
+addEventListener('error',e=>{if(!window.__duelReady)fail('게임을 불러오지 못했어요. 새로고침 해주세요. ('+String(e.message||'').slice(0,80)+')')});
+addEventListener('unhandledrejection',e=>{if(!window.__duelReady)fail('게임을 불러오지 못했어요. 새로고침 해주세요.')});
+}
+</script>
+<script type="module" src="./game.js"></script>
+</body>
+</html>
