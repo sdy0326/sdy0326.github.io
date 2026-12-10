@@ -641,7 +641,7 @@ function carStep(dt, t) {
   const fw = carFwd(c); c.x += fw.x * c.v * dt; c.z += fw.z * c.v * dt; carCollide(c); placeCar(c);
   // running someone over
   if (Math.abs(c.v) > 5) for (const tg of targets()) {
-    if ((tg.rkT || 0) > t || tg.pr || (tg.q && num(tg.q.ps, -1) === c.i)) continue;   // not my own passengers const dx = tg.x - c.x, dz = tg.z - c.z, along = dx * fw.x + dz * fw.z, side = Math.abs(dx * fw.z - dz * fw.x);
+    if ((tg.rkT || 0) > t || tg.pr || (tg.q && num(tg.q.ps, -1) === c.i)) continue; /* not my own passengers */ const dx = tg.x - c.x, dz = tg.z - c.z, along = dx * fw.x + dz * fw.z, side = Math.abs(dx * fw.z - dz * fw.x);
     if (Math.abs(along) < c.L / 2 + .4 && side < c.Wd / 2 + .45 && Math.abs((tg.y || 0) - me.y) < 1.5) {
       tg.rkT = t + 1000; const dmg = Math.min(100, Math.round(Math.abs(c.v) * 7)); play(SET.body, { vol: 1 }); hitFx((tg.hp || 100) - dmg <= 0 ? 'kill' : 'body', dmg); burst(tmp.set(tg.x, 1, tg.z), 10, 0x8a1c14, 3, .3, .5);
       if (tg.peer) { me.ht[tg.peer] = (me.ht[tg.peer] || 0) + dmg; feed(tg.name + ' 치었어요!', 'k'); }
