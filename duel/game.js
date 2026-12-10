@@ -1546,7 +1546,7 @@ import('./net.js?v=1210c').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
-  m.makeNet().then(ns => { NET.add(ns, true); gotNet(NET); }).catch(() => {}).finally(done);
+  m.makeNet().then(ns => { NET.add(ns, true); gotNet(NET); }).catch(() => { $('ghlink').classList.remove('hide'); }).finally(done);   // direct P2P blocked (inside Claude): point friends to the open page
   if (C && C.use) C.use('room').then(ns => { if (ns) { NET.add(ns, false); gotNet(NET); } }).catch(() => {}).finally(done); else done();
 }).catch(() => {   // the combined path failed to load: plain Claude room, as before
   const fail = () => { $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
