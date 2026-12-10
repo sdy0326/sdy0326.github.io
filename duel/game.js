@@ -1129,8 +1129,12 @@ function warSounds(t) {
 /* ---------- networking ---------- */
 function sendState() {
   if (!Rm) return; const r2 = v => Math.round(v * 100) / 100, WP = WEAPONS[me.w];
-  Rm.presence({ v: 1, n: myName, c: myColor, p: [r2(me.x), r2(me.y), r2(me.z)], r: [r2(me.yaw), r2(me.pitch)], hp: Math.round(me.hp), al: me.alive ? 1 : 0, d: me.d, kb: me.kb || '', k: me.k, sh: me.sh, sd: me.sd, ht: Object.entries(me.ht).slice(-16), rd: me.rd, w: me.w,
-    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, pg: me.pg || 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-24), hm: raid.hm && raid.hm.c === raid.c ? raid.hm : 0 }).catch(() => {});
+  // the room keeps at most 4 KiB of presence per player and silently refuses more (then nobody sees you): keep it small
+  const P = { v: 1, n: myName, c: myColor, p: [r2(me.x), r2(me.y), r2(me.z)], r: [r2(me.yaw), r2(me.pitch)], hp: Math.round(me.hp), al: me.alive ? 1 : 0, d: me.d, kb: me.kb || '', k: me.k, sh: me.sh, sd: me.sd, ht: Object.entries(me.ht).slice(-16), rd: me.rd, w: me.w,
+    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, pg: me.pg && Date.now() - me.pg[5] < 6000 ? [...me.pg.slice(0, 5), Math.round((Date.now() - me.pg[5]) / 1000)] : 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK).slice(-8).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-12).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]) };
+  let js = JSON.stringify(P);
+  for (const [k, n] of [['bk', 4], ['hl', 3], ['ht', 8], ['cm', 3], ['gr', 2], ['cd', 6], ['ht', 3], ['bk', 0], ['hl', 0]]) { if (js.length < 3500) break; if (Array.isArray(P[k])) { P[k] = P[k].slice(-n); js = JSON.stringify(P); } }
+  Rm.presence(P).catch(e => { if (!sendState.warned) { sendState.warned = true; console.warn('presence refused', js.length, e && e.message); } });
 }
 const gone = [0, 0];
 function teamScores() { const s = [gone[0], gone[1]]; if (me.tm >= 0) s[me.tm] += me.k; for (const r of remotes.values()) if (r.tm >= 0) s[r.tm] += r.k || 0; return s; }
@@ -1153,11 +1157,10 @@ function processRoom() {
     if (al && r.al && hp < r.hp) r.hitT = now();
     if (name !== r.name || hp !== r.hp || col !== r.col || pr !== r.pr) { r.name = name; r.hp = hp; r.pr = pr; if (col !== r.col) { r.col = col; r.av.userData.setTeam(col); } setTag(r.av.userData.tag, pr ? name + ' · 보호' : name, hp, col); }
     if (r.al && !al) { bloodPool(r.x, r.y, r.z); r.dieT = now(); r.dk = DEATHS[clamp(num(q.dc) | 0, 0, DEATHS.length - 1)]; play('v_die1', { p: tmp.set(r.x, r.y + 1.5, r.z), ref: 6, sos: true, vol: .9 }); }
-    if (Array.isArray(q.bk) && W.breaks) for (const e of q.bk) { if (!Array.isArray(e)) continue; const rec = W.breaks[num(e[0]) | 0], wl = num(e[1]); if (rec && !rec.broken && Date.now() - wl < 85000) breakProp(rec, null, 8, wl); }
-    if (q.hm && typeof q.hm === 'object' && q.hm.c === raid.c && Array.isArray(q.hm.h)) for (const e of q.hm.h.slice(0, 8)) if (Array.isArray(e)) addHunt(p.peer + ':' + num(e[0]), num(e[1]), num(e[2]), num(e[3]));
+    if (Array.isArray(q.bk) && W.breaks) for (const e of q.bk) { if (!Array.isArray(e)) continue; const rec = W.breaks[num(e[0]) | 0], wl = num(e[1]) > 1e11 ? num(e[1]) : Date.now() - num(e[1]) * 1000; if (rec && !rec.broken && Date.now() - wl < 85000) breakProp(rec, null, 8, wl); }
     const ks = num(q.ks); if (r.lastKs === undefined) r.lastKs = ks; else if (ks !== r.lastKs) { if (ks > r.lastKs && STREAK[ks] && ks >= 5) feed(name + ' · ' + STREAK[ks][0] + ' (' + ks + '연속 킬)', mate(r) ? 'k' : 'x'); r.lastKs = ks; }
-    if (Array.isArray(q.hl)) for (const e of q.hl) { if (!Array.isArray(e)) continue; const h = heals[num(e[0]) | 0], wl = num(e[1]); if (h && wl > h.taken && Date.now() - wl < HEAL_BACK) h.taken = wl; }
-    if (Array.isArray(q.pg) && mate(r) && Date.now() - num(q.pg[5]) < 6000) addPing(p.peer + ':' + num(q.pg[0]), num(q.pg[1]), num(q.pg[2]), num(q.pg[3]), num(q.pg[4]), name);
+    if (Array.isArray(q.hl)) for (const e of q.hl) { if (!Array.isArray(e)) continue; const h = heals[num(e[0]) | 0], wl = num(e[1]) > 1e11 ? num(e[1]) : Date.now() - num(e[1]) * 1000; if (h && wl > h.taken && Date.now() - wl < HEAL_BACK) h.taken = wl; }
+    if (Array.isArray(q.pg) && mate(r) && (num(q.pg[5]) > 1e11 ? Date.now() - num(q.pg[5]) : num(q.pg[5]) * 1000) < 6000) addPing(p.peer + ':' + num(q.pg[0]), num(q.pg[1]), num(q.pg[2]), num(q.pg[3]), num(q.pg[4]), name);
     const hn = num(q.hn); if (r.lastHn === undefined) r.lastHn = hn; else if (hn > r.lastHn) { r.lastHn = hn; horn(r.x, r.z); }
     if (num(q.ad) && num(q.ad) === drop.c && !drop.claimed && drop.landed) { drop.claimed = true; feed(name + '님이 보급품(' + drop.prize.name + ')을 챙겼어요', 'x'); }
     r.al = al; r.k = num(q.k); r.w = clamp(num(q.w) | 0, 0, WEAPONS.length - 1); r.av.userData.setWeapon(r.w);
@@ -1529,17 +1532,19 @@ applyQuality($('qual').value);
 frame();
 window.__duelReady = true;
 $('join').disabled = false; $('join').textContent = '출격하기';
-const C = window.claude;
+const C = window.claude, myUid = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+let NET = null;
 function gotNet(ns) {
-  roomNS = ns; $('ndot').classList.add('on');
-  $('ntext').textContent = ns.p2p ? '실시간 연결됨 · 같은 방 코드로 들어오면 함께 플레이해요' : '실시간 연결됨 · 친구가 이 페이지를 열면 아래에 보여요';
-  ns.onPeers(renderOthers, () => { $('ndot').classList.remove('on'); $('ntext').textContent = '실시간 연결이 끊겼어요.'; });
-  if (playing) { ns.presence({ n: myName, room: code }).catch(() => {}); doJoin(); } else ns.presence({ n: $('nick').value.slice(0, 12) }).catch(() => {});
+  const first = !roomNS; roomNS = ns; $('ndot').classList.add('on');
+  $('ntext').textContent = '실시간 연결됨 · 같은 방 코드로 들어오면 함께 플레이해요';
+  if (first) ns.onPeers(renderOthers);
+  if (playing) { ns.presence({ n: myName, room: code }).catch(() => {}); if (!Rm) doJoin(); } else ns.presence({ n: $('nick').value.slice(0, 12) }).catch(() => {});
 }
-// outside Claude (GitHub Pages and the like): browsers connect to each other directly
-function p2p() {
-  say('실시간 연결 준비 중…');
-  import('./net.js').then(m => m.makeNet()).then(gotNet).catch(() => { $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; });
-}
-if (C && C.use) { say('실시간 연결 확인 중…'); C.use('room').then(ns => ns ? gotNet(ns) : p2p()).catch(p2p); }
-else p2p();
+// connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
+say('실시간 연결 준비 중…');
+import('./net.js').then(m => {
+  NET = m.combine(myUid); let pending = 2;
+  const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
+  m.makeNet().then(ns => { NET.add(ns, true); gotNet(NET); }).catch(() => {}).finally(done);
+  if (C && C.use) C.use('room').then(ns => { if (ns) { NET.add(ns, false); gotNet(NET); } }).catch(() => {}).finally(done); else done();
+}).catch(() => { $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; });
