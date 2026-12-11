@@ -1338,8 +1338,8 @@ function pickupModel(url, size, bottom) {
     const m = mesh.material; if (m.map) m.map.anisotropy = 4; res({ g, m });
   }, undefined, () => res(null)));
 }
-pickupModel('a/heal.glb', .78, false).then(r => { if (!r) return; r.m.emissive = new THREE.Color(.6, 1, .7); r.m.emissiveMap = r.m.map; r.m.emissiveIntensity = .18; for (const h of heals) { h.m.geometry = r.g; h.m.material = r.m; } });
-let crateModel = null; pickupModel('a/crate.glb', 1.45, true).then(r => { crateModel = r; if (r && drop.obj) useCrateModel(drop.obj); });
+pickupModel('a/heal.json', .78, false).then(r => { if (!r) return; r.m.emissive = new THREE.Color(.6, 1, .7); r.m.emissiveMap = r.m.map; r.m.emissiveIntensity = .18; for (const h of heals) { h.m.geometry = r.g; h.m.material = r.m; } });
+let crateModel = null; pickupModel('a/crate.json', 1.45, true).then(r => { crateModel = r; if (r && drop.obj) useCrateModel(drop.obj); });
 function useCrateModel(g) { const u = g.userData; if (!crateModel || u.model) return; if (u.flare) { u.flare.position.set(.62, 1.2, .5); u.flare.scale.setScalar(1.7); } for (const o of u.boxParts) o.visible = false; const m = new THREE.Mesh(crateModel.g, crateModel.m); m.castShadow = m.receiveShadow = true; g.add(m); u.model = m; }
 function healsUpdate(t) {
   const W2 = Date.now();
