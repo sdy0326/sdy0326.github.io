@@ -1,0 +1,20 @@
+138480 JustInvoke | CC0 | 5740 | Bullet Blood 3
+276600 insanity54 | CC0 | 21189 | body_hit.wav
+344409 jawbutch | CC0 | 108528 | Three Flesh Impacts.wav
+363939 lordpoque25 | CC0 | 14328 | headshot.wav
+423301 u1769092 | CC0 | 61265 | VisceralBulletImpacts.wav
+452155 bananplyte | CC0 | 70139 | Bullets hitting Gore
+496187 JonasTisell | CC0 | 9446 | Light Body thud (on clothing)
+511194 Pablobd | CC0 | 27840 | Headshot.wav
+608804 KeenanAXQuinn | CC0 | 42138 | Headshot.wav
+626405 puppetmaster685719 | CC0 | 14736 | Heavy, wet impact.wav
+629977 Flem0527 | CC0 | 11190 | Clothed Body Hit 1 .wav
+641046 magnuswaker | CC0 | 26496 | Gore Impact - "LOT OF HEART"
+660769 MadPanCake | CC0 | 9886 | Headshot sound
+699699 magnuswaker | CC0 | 34368 | Skull Shot
+778028 BlondPanda | CC0 | 7920 | Small_Bullet_Very_Soft_Hit_07
+779805 modusmogulus | CC0 | 19920 | Meaty Damage Impact
+813397 Luisa_Sanchez | CC0 | 31397 | Helmet clash
+816987 Luisa_Sanchez | CC0 | 21811 | helmet clash
+868717 BenParamoreAudio | CC0 | 3287 | BodyHit_4
+877025 qubodup | CC0 | 12000 | Meat Slime Hit Layer 1
