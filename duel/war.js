@@ -27,6 +27,41 @@ void main() {
   gl_Position = projectionMatrix * mvPosition;
   vUv = uv; vT = t; vSeed = aSeed.y; vFogD = -mvPosition.z;
 }`;
+/* flames: upright billboards (they turn round the vertical only) playing a 40-frame fire animation from a texture atlas
+   (a/fire.webp: 2 x 40 frames, 10 x 8 cells of 96 x 128), two frames blended; the grey picture is coloured like real fire,
+   hottest at the base and cooling to red at the tips */
+const FLAME_VERT = `
+attribute vec4 aSrc; attribute vec4 aSeed;
+uniform float uTime, uSize; uniform vec2 uCell;
+varying vec2 vA; varying vec2 vB; varying float vMix; varying float vY; varying float vSeed; varying float vFogD;
+vec2 cellUv(float i, vec2 uv) { float col = mod(i, 10.), row = floor(i / 10.); return vec2((col + uv.x) * uCell.x, 1. - (row + 1. - uv.y) * uCell.y); }
+void main() {
+  float sc = aSrc.w; vec3 c = aSrc.xyz;
+  float a0 = aSeed.z * 6.2832, r0 = aSeed.w * .32 * sqrt(sc);
+  c += vec3(cos(a0) * r0, 0., sin(a0) * r0);
+  vec3 wc = (modelMatrix * vec4(c, 1.)).xyz, d = wc - cameraPosition; d.y = 0.; d = length(d) > .0001 ? normalize(d) : vec3(0., 0., 1.);
+  vec3 right = vec3(-d.z, 0., d.x);
+  float w = sc * uSize * (.75 + aSeed.y * .5), h = w * 1.6, fl = .9 + .1 * sin(uTime * (5. + aSeed.x * 4.) + aSeed.z * 30.);
+  vec3 wp = wc + right * position.x * w + vec3(0., (position.y + .42) * h * fl, 0.);
+  wp.xz += vec2(${WIND.x.toFixed(3)}, ${WIND.z.toFixed(3)}) * (position.y + .5) * .3 * w;
+  vec4 mv = viewMatrix * vec4(wp, 1.); gl_Position = projectionMatrix * mv;
+  float f = uTime * (17. + aSeed.y * 9.) + aSeed.x * 40., f0 = mod(floor(f), 40.), f1 = mod(f0 + 1., 40.), v = aSeed.z > .5 ? 40. : 0.;
+  vec2 uv2 = vec2(aSeed.w > .5 ? uv.x : 1. - uv.x, uv.y);
+  vA = cellUv(f0 + v, uv2); vB = cellUv(f1 + v, uv2); vMix = fract(f); vY = uv.y; vSeed = aSeed.y; vFogD = -mv.z;
+}`;
+const FLAME_FRAG = `
+uniform sampler2D uMap; uniform vec3 fogColor; uniform float fogDensity; uniform float uHot;
+varying vec2 vA; varying vec2 vB; varying float vMix; varying float vY; varying float vSeed; varying float vFogD;
+vec3 ramp(float t) { t = clamp(t, 0., 1.); vec3 c = mix(vec3(.25, .02, 0.), vec3(.95, .22, .02), clamp((t - .05) / .35, 0., 1.));
+  c = mix(c, vec3(1., .55, .12), clamp((t - .4) / .3, 0., 1.)); return mix(c, vec3(1., .86, .55), clamp((t - .72) / .28, 0., 1.)); }
+void main() {
+  vec4 s = mix(texture2D(uMap, vA), texture2D(uMap, vB), vMix);
+  if (s.a < .01) discard;
+  float heat = s.r * pow(1.05 - .6 * vY, 1.2) * (.9 + vSeed * .2);
+  vec3 col = ramp(heat) * uHot * .78 * (.35 + heat) * s.a;
+  float ff = 1. - exp(-fogDensity * fogDensity * vFogD * vFogD);
+  gl_FragColor = vec4(col * (1. - ff * .7), 1.);
+}`;
 const SMOKE_FRAG = `
 uniform sampler2D uMap; uniform vec3 fogColor; uniform float fogDensity; uniform float uGlow;
 varying vec2 vUv; varying float vT; varying float vSeed; varying float vFogD;
@@ -172,9 +207,14 @@ export function buildWar(scene, o) {
   const mk = (frag, u, blend) => new THREE.ShaderMaterial({ vertexShader: BB_VERT, fragmentShader: frag, transparent: true, depthWrite: false, blending: blend, fog: true,
     uniforms: THREE.UniformsUtils.merge([fogU, u]) });
   const smokeM = mk(SMOKE_FRAG, { uTime: { value: 0 }, uMap: { value: smokeTex }, uLife: { value: 11 }, uRise: { value: 21 }, uSize: { value: 1.7 }, uSpread: { value: .6 }, uWindK: { value: 10 }, uGrow: { value: 5 }, uGlow: { value: .9 } }, THREE.NormalBlending);
-  const fireM = mk(FIRE_FRAG, { uTime: { value: 0 }, uMap: { value: flameTex }, uLife: { value: .9 }, uRise: { value: 1.7 }, uSize: { value: 1.05 }, uSpread: { value: .55 }, uWindK: { value: .4 }, uGrow: { value: -.45 }, uHot: { value: 1.6 } }, THREE.AdditiveBlending);
+  const fireAtlas = new THREE.TextureLoader().load('a/fire.webp'); fireAtlas.generateMipmaps = false; fireAtlas.minFilter = THREE.LinearFilter;
+  const fireM = new THREE.ShaderMaterial({ vertexShader: FLAME_VERT, fragmentShader: FLAME_FRAG, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: true,
+    uniforms: THREE.UniformsUtils.merge([fogU, { uTime: { value: 0 }, uMap: { value: null }, uSize: { value: 1.55 }, uHot: { value: 1.6 }, uCell: { value: new THREE.Vector2(96 / 1024, 128 / 1024) } }]) });
+  fireM.uniforms.uMap.value = fireAtlas;
   const emberM = mk(FIRE_FRAG, { uTime: { value: 0 }, uMap: { value: flameTex }, uLife: { value: 2.8 }, uRise: { value: 7 }, uSize: { value: .09 }, uSpread: { value: .7 }, uWindK: { value: 3 }, uGrow: { value: -.3 }, uHot: { value: 3 } }, THREE.AdditiveBlending);
-  const smokeMesh = billboards(smokes, 52, smokeM, rnd), fireMesh = billboards(fires, 20, fireM, rnd), emberMesh = billboards(fires, 12, emberM, rnd);
+  const smokeMesh = billboards(smokes, 52, smokeM, rnd);
+  { const n = fires.reduce((a, s) => a + Math.round(20 * Math.sqrt(s[3])), 0); for (let i = 0; i < n * 5 - 1; i++) rnd(); }   // the old fire particles' share of rnd
+  const fireMesh = billboards(fires, 5, fireM, Math.random), emberMesh = billboards(fires, 12, emberM, rnd);
   smokeMesh.renderOrder = 3; fireMesh.renderOrder = 2; emberMesh.renderOrder = 4; scene.add(fireMesh, emberMesh, smokeMesh);
   const amb = ambient(scene, rnd, tex), mats = [smokeM, fireM, emberM, ...amb.map(m => m.material)];
   let night = false;
@@ -184,13 +224,13 @@ export function buildWar(scene, o) {
   const lights = (q === 'low' ? [] : q === 'high' ? [0, 1] : [0]).map(() => { const l = new THREE.PointLight(0xff7a2a, 0, 16, 2); scene.add(l); return { l, f: null }; });
   let pick = 0;
   // extra fire/smoke emitters made at run time (exploded cars, damaged engines); positions are in the parent's space
-  const fx = (kind, list) => { const m = billboards(list, kind === 'smoke' ? 52 : kind === 'ember' ? 12 : 20, kind === 'smoke' ? smokeM : kind === 'ember' ? emberM : fireM, rnd); m.renderOrder = kind === 'smoke' ? 3 : 2; return m; };
+  const fx = (kind, list) => { const m = billboards(list, kind === 'smoke' ? 52 : kind === 'ember' ? 12 : 5, kind === 'smoke' ? smokeM : kind === 'ember' ? emberM : fireM, rnd); m.renderOrder = kind === 'smoke' ? 3 : 2; return m; };
   if (scorchGeos.length) { const m = new THREE.Mesh(mergeGeometries(scorchGeos), scorchMat); m.receiveShadow = true; scene.add(m); }
   scorchPool = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), scorchMat, 40); scorchPool.count = 0; scorchPool.frustumCulled = false; scorchPool.receiveShadow = true; scene.add(scorchPool);
   return {
-    fires: near, far, fx, charred, scorch,
+    fires: near, far, fx, charred, scorch, fireAtlas,
     setNight(on) { night = on; smokeM.uniforms.uGlow.value = on ? 1.6 : .9; fireM.uniforms.uHot.value = on ? 2.1 : 1.6; amb[0].material.uniforms.uCol.value.setRGB(on ? .3 : .55, on ? .27 : .52, on ? .25 : .5); amb[2].material.uniforms.uCol.value.setRGB(on ? .45 : .8, on ? .42 : .78, on ? .38 : .72); },
-    setQuality(k) { const f = k === 'low' ? .45 : k === 'mid' ? .75 : 1; for (const m of [smokeMesh, fireMesh, emberMesh, ...amb]) { m.userData.n = m.userData.n || m.geometry.instanceCount; m.geometry.instanceCount = Math.round(m.userData.n * f); } },
+    setQuality(k) { const f = k === 'low' ? .45 : k === 'mid' ? .75 : 1; for (const m of [smokeMesh, fireMesh, emberMesh, ...amb]) { m.userData.n = m.userData.n || m.geometry.instanceCount; m.geometry.instanceCount = Math.round(m.userData.n * (m === fireMesh ? Math.max(f, .8) : f)); } },
     update(t, dt, cam) {
       for (const m of mats) m.uniforms.uTime.value = t;
       // each light keeps its fire; when the nearest fires change it fades out, moves, and fades back in (no popping)

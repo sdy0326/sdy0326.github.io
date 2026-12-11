@@ -1,2 +1,0 @@
-m_heal: Pickup Health by Quaternius (CC0) https://poly.pizza/m/ijqVDSeIM5
-m_crate: Chest by Quaternius (CC0) https://poly.pizza/m/vXaxy7ortM
