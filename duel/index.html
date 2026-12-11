@@ -158,6 +158,9 @@ details.more[open] summary::after{content:"–"}
 #status{position:absolute;top:78px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--dim);background:rgba(12,14,17,.55);padding:5px 14px;border-radius:999px;white-space:nowrap;backdrop-filter:blur(6px)}
 #feed{position:absolute;right:18px;top:18px;display:grid;gap:5px;justify-items:end;max-width:42vw}
 #feed div{background:rgba(12,14,17,.62);padding:5px 12px 5px 10px;border-radius:6px;font-size:13px;border-left:3px solid var(--faint);transition:opacity .5s;backdrop-filter:blur(6px);animation:slin .25s ease-out}
+body.lite .panel,body.lite #score .side,body.lite #status,body.lite #feed div{backdrop-filter:none}
+body.lite .panel{background:linear-gradient(180deg,rgba(12,14,17,.74),rgba(12,14,17,.6))}
+body.lite #score .side,body.lite #status,body.lite #feed div{background:rgba(12,14,17,.72)}
 @keyframes slin{from{transform:translateX(16px);opacity:0}}
 #feed .k{border-left-color:var(--amb)}#feed .x{border-left-color:var(--hot)}
 #hp{position:absolute;left:18px;bottom:18px;width:min(300px,42vw);padding:12px 16px 12px}
@@ -309,6 +312,6 @@ addEventListener('error',e=>{if(!window.__duelReady)fail('게임을 불러오지
 addEventListener('unhandledrejection',e=>{if(!window.__duelReady)fail('게임을 불러오지 못했어요. 새로고침 해주세요.')});
 }
 </script>
-<script type="module" src="./game.js?v=12110000"></script>
+<script type="module" src="./game.js?v=12111200"></script>
 </body>
 </html>
