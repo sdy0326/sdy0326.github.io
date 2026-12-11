@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12112255';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112255';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12112257';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112257';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -1474,7 +1474,7 @@ function raidUpdate(t, dt) {
   // the air-raid siren: a real rotating wail (it starts before the warning shows), a second one further off across the city,
   // and when it is over both wind down, the pitch sagging as the rotors stop
   const sirenOn = AC && !raid.quiet && rel > -11.5 && rel < 4.5;
-  if (sirenOn && !siren) { const a = voice('x_siren', true), b = voice('x_siren', true); if (a) { a.set(.44, 0, 0, 1.4); if (b) { b.src.playbackRate.value = .953; b.set(.19, .45, 2200, 2.2); } siren = { a, b }; } }
+  if (sirenOn && !siren) { const a = voice('x_siren', true), b = voice('x_siren', true); if (a) { a.set(.58, 0, 0, 1.4); if (b) { b.src.playbackRate.value = .953; b.set(.26, .45, 2200, 2.2); } siren = { a, b }; } }
   if (siren && !sirenOn) { const t0 = AC.currentTime; for (const v of [siren.a, siren.b]) if (v) { v.src.playbackRate.setTargetAtTime(v.src.playbackRate.value * .42, t0, 1.3); v.stop(4.2); } siren = null; }
   // the jet
   if (!jet) jet = makeJet();
@@ -2193,7 +2193,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12112255').then(m => {
+import('./net.js?v=12112257').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
