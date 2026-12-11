@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12112246';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112246';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12112255';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112255';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -1450,19 +1450,22 @@ function addHunt(key, x, z, L) {
   if (!raid.plan || raid.hunts.some(h => h.key === key) || raid.hunts.length > 40 || !isFinite(x) || !isFinite(z) || !(L >= 0 && L < 12)) return;
   raid.hunts.push({ key, P: new THREE.Vector3(x, 0, z), launch: L, hit: L + 1.6 });
 }
+// a missile's mark on the street without the blast: what a late joiner, or someone in their first minute, finds already done
+function quietHit(P) { const Y = P.y || 0;
+  if (W.breakPieces) { W.breakPieces(new THREE.Vector3(P.x, Y + 1, P.z), 6.5); if (Y > 1) W.breakPieces(new THREE.Vector3(P.x, Y - 3.2, P.z), 4.2); }
+  if (Y < 1 && world.war && world.war.scorch) world.war.scorch(P.x, .016, P.z, 4.5); }
 function raidUpdate(t, dt) {
   const wall = wallNow(), c = Math.floor((wall - RAID.offset + RAID.warn + 2000) / RAID.every), T = c * RAID.every + RAID.offset, rel = (wall - T) / 1000;
   if (raid.c !== c && raid.c !== null && W.restorePieces && W.restorePieces()) feed('건물 잔해가 치워졌어요', 'k');
-  if (raid.c !== c) { raid = { c, plan: raidPlan(c), done: new Set(), fired: new Set(), hunts: [], hm: { c, h: [] }, lx: me.x, lz: me.z, vx: 0, vz: 0 };
+  if (raid.c !== c) { raid = { c, plan: raidPlan(c), done: new Set(), fired: new Set(), hunts: [], hm: { c, h: [] }, lx: me.x, lz: me.z, vx: 0, vz: 0, quiet: !playing || now() - (me.joinT || 0) < 60000 };
     // joining after this run's missiles already landed: their damage to the buildings and the craters are put in quietly, so everyone sees the same street
-    raid.plan.targets.forEach((tg, i) => { if (tg.hit < rel - .3) { raid.fired.add(i); raid.done.add(i); const P = tg.P, Y = P.y || 0;
-      if (W.breakPieces) { W.breakPieces(new THREE.Vector3(P.x, Y + 1, P.z), 6.5); if (Y > 1) W.breakPieces(new THREE.Vector3(P.x, Y - 3.2, P.z), 4.2); }
-      if (Y < 1 && world.war && world.war.scorch) world.war.scorch(P.x, .016, P.z, 4.5); } }); }
+    raid.plan.targets.forEach((tg, i) => { if (tg.hit < rel - .3) { raid.fired.add(i); raid.done.add(i); quietHit(tg.P); } }); }
   // where am I heading? hunter missiles aim where you will be, not where you are
   if (dt > 0) { const k = Math.min(1, dt * 4); raid.vx += ((me.x - raid.lx) / dt - raid.vx) * k; raid.vz += ((me.z - raid.lz) / dt - raid.vz) * k; } raid.lx = me.x; raid.lz = me.z;
   const pl = raid.plan, el = $('raid');
   // warning: siren, countdown, red rings where the missiles will land
-  const warn = rel < 0 && rel > -RAID.warn / 1000, active = rel >= 0 && rel < 14;
+  const warn = !raid.quiet && rel < 0 && rel > -RAID.warn / 1000, active = !raid.quiet && rel >= 0 && rel < 14;
+  if (raid.quiet) pl.targets.forEach((tg, i) => { if (!raid.done.has(i) && rel > tg.hit) { raid.done.add(i); raid.fired.add(i); quietHit(tg.P); } });   // your first minute: the raid passes you by
   el.classList.toggle('hide', !(playing && (warn || (active && rel < 7))));
   if (warn) $('raidt').textContent = Math.ceil(-rel); else if (active) $('raidt').textContent = '!';
   const ringOn = [...pl.targets.filter(tg => warn || (active && rel < tg.hit + .2)), ...raid.hunts.filter(h => active && rel > h.launch - .3 && rel < h.hit + .2)];
@@ -1470,8 +1473,8 @@ function raidUpdate(t, dt) {
   rings.forEach((r, i) => { const tg = ringOn[i]; r.visible = !!tg; if (tg) { r.position.set(tg.P.x, .2, tg.P.z); r.material.opacity = (tg.key ? .5 : .35) + .3 * Math.sin(t / (tg.key ? 60 : 120)); } });
   // the air-raid siren: a real rotating wail (it starts before the warning shows), a second one further off across the city,
   // and when it is over both wind down, the pitch sagging as the rotors stop
-  const sirenOn = AC && rel > -11.5 && rel < 4.5;
-  if (sirenOn && !siren) { const a = voice('x_siren', true), b = voice('x_siren', true); if (a) { a.set(.58, 0, 0, 1.4); if (b) { b.src.playbackRate.value = .953; b.set(.26, .45, 2200, 2.2); } siren = { a, b }; } }
+  const sirenOn = AC && !raid.quiet && rel > -11.5 && rel < 4.5;
+  if (sirenOn && !siren) { const a = voice('x_siren', true), b = voice('x_siren', true); if (a) { a.set(.44, 0, 0, 1.4); if (b) { b.src.playbackRate.value = .953; b.set(.19, .45, 2200, 2.2); } siren = { a, b }; } }
   if (siren && !sirenOn) { const t0 = AC.currentTime; for (const v of [siren.a, siren.b]) if (v) { v.src.playbackRate.setTargetAtTime(v.src.playbackRate.value * .42, t0, 1.3); v.stop(4.2); } siren = null; }
   // the jet
   if (!jet) jet = makeJet();
@@ -1500,7 +1503,7 @@ function raidUpdate(t, dt) {
     if (Math.random() < .6) burst(tmp.copy(pos), 1, k < .2 ? 0xffb060 : 0xb5afa6, .3, 1.1, 1.8);
     if (k >= 1) { raid.done.add(ms.i); scene.remove(ms.m); missiles.splice(i, 1); raidBoom(ms.b); }
   }
-  for (let i = 0; i < pl.targets.length; i++) if (!raid.done.has(i) && rel > pl.targets[i].hit + .3 && rel < 14) { raid.done.add(i); raidBoom(pl.targets[i].P); }   // a frame lost the missile: the blast still lands
+  if (!raid.quiet) for (let i = 0; i < pl.targets.length; i++) if (!raid.done.has(i) && rel > pl.targets[i].hit + .3 && rel < 14) { raid.done.add(i); raidBoom(pl.targets[i].P); }   // a frame lost the missile: the blast still lands
   for (const h of raid.hunts) if (!raid.done.has(h.key) && rel > h.hit + .3 && rel < h.hit + 3) { raid.done.add(h.key); raidBoom(h.P); }
 }
 
@@ -2144,7 +2147,7 @@ const cleanCode = v => { v = String(v).toLowerCase().replace(/[^a-z0-9_.-]/g, ''
 function start() {
   initAudio(); myName = $('nick').value.trim().slice(0, 12) || '플레이어'; code = cleanCode($('code').value); $('code').value = code;
   try { localStorage.setItem('duel-field', JSON.stringify({ n: myName, code, c: myColor, s: $('sens').value, q: $('qual').value, tod: $('tod').value })); } catch (e) {}
-  $('lobby').classList.add('hide'); $('hud').classList.remove('hide'); playing = true; if (!meAv) meAv = avatar(teamCol(me.tm)); meAv.userData.setTeam(teamCol(me.tm)); meAv.userData.tag.visible = false; meAv.visible = false; me.k = me.d = 0; practiceK = 0; respawn(); placeDummies(); lock();
+  $('lobby').classList.add('hide'); $('hud').classList.remove('hide'); playing = true; me.joinT = now(); if (!meAv) meAv = avatar(teamCol(me.tm)); meAv.userData.setTeam(teamCol(me.tm)); meAv.userData.tag.visible = false; meAv.visible = false; me.k = me.d = 0; practiceK = 0; respawn(); placeDummies(); lock();
   if (roomNS) { roomNS.presence({ n: myName, room: code }).catch(() => {}); doJoin(); } status();
 }
 let claudeOnly = false;
@@ -2190,7 +2193,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12112246').then(m => {
+import('./net.js?v=12112255').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
