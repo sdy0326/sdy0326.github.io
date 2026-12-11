@@ -1,4 +1,0 @@
-sq1:71736:audible-edge
-sq2:71737:audible-edge
-sq3:71738:audible-edge
-sq4:850041:JeffPearson

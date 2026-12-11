@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=12112046';
-import { buildWar } from './war.js?v=12112046';
+import { wbox, wcyl, tex } from './models.js?v=12112134';
+import { buildWar } from './war.js?v=12112134';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
@@ -712,13 +712,72 @@ export function buildWorld(scene, M, A, noise) {
       });
       for (const o of drop) o.removeFromParent();
     }
-    const groups = new Map();
+    // the bus was a closed shell with its glass laid flat on the paint, so see-through glass only showed paint: cut the openings and fit a cabin behind them
+    const busCabin = [];
+    {
+      const found = []; root.traverse(o => { if (o.isMesh && o.material && o.material.name === 'M_paint_bus') found.push(o); });
+      for (const o of found) {
+        const gm = o.parent && o.parent.children.find(c => c.isMesh && c.material && c.material.name === 'M_glass'); if (!gm || !gm.geometry.index) continue;
+        const GP = gm.geometry.attributes.position, gi = gm.geometry.index, holes = [];
+        for (let q = 0; q + 5 < gi.count; q += 6) { const mn = new V3(1e9, 1e9, 1e9), mx = new V3(-1e9, -1e9, -1e9);
+          for (let k = 0; k < 6; k++) { const p = new V3().fromBufferAttribute(GP, gi.getX(q + k)); mn.min(p); mx.max(p); }
+          if (mx.x - mn.x < .03) holes.push(['x', Math.sign(mn.x), mn.z, mx.z, mn.y, mx.y]); else if (mx.z - mn.z < .03) holes.push(['z', Math.sign(mn.z), mn.x, mx.x, mn.y, mx.y]); }
+        const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), P = src.attributes.position; src.computeBoundingBox();
+        const X = src.boundingBox.max.x, Z = src.boundingBox.max.z, onX = i => Math.abs(Math.abs(P.getX(i)) - X) < .004, onZ = i => Math.abs(Math.abs(P.getZ(i)) - Z) < .004;
+        let y0 = 1e9, y1 = -1e9; const arch = new Map(), sill = new Map();
+        for (let i = 0; i < P.count; i++) { if (onX(i)) { y0 = Math.min(y0, P.getY(i)); y1 = Math.max(y1, P.getY(i)); } }
+        for (let i = 0; i < P.count; i++) if (onZ(i)) { const x = +P.getX(i).toFixed(3), y = P.getY(i); if (y > y1 - .001) arch.set(x, y); if (y < y0 + .001) sill.set(x, y); }
+        const out = { p: [], n: [], u: [] }, ins = { p: [], n: [], c: [] }, tmp = [new V3(), new V3(), new V3()], nn = new V3(), e1 = new V3(), e2 = new V3();
+        const tri = (a, b, c, N, col) => {   // one outside triangle facing N, and its twin on the inside, 3 cm in, facing back
+          e1.subVectors(b, a); e2.subVectors(c, a); if (nn.crossVectors(e1, e2).dot(N) < 0) { const t = b; b = c; c = t; }
+          for (const v of [a, b, c]) { out.p.push(v.x, v.y, v.z); out.n.push(N.x, N.y, N.z); out.u.push(v.x + v.z, v.y); }
+          for (const v of [a, c, b]) { ins.p.push(v.x - N.x * .03, v.y - N.y * .03, v.z - N.z * .03); ins.n.push(-N.x, -N.y, -N.z); ins.c.push(...col); }
+        };
+        const WALL = [.62, .64, .66];
+        const panel = (ax, s, U0, U1, V0, V1) => {   // a flat wall with its window openings left out, cut on a grid through the openings' edges
+          const hs = holes.filter(h => h[0] === ax && h[1] === s), us = new Set([U0, U1]), vs = new Set([V0, V1]);
+          for (const h of hs) { us.add(Math.max(U0, Math.min(U1, h[2]))); us.add(Math.max(U0, Math.min(U1, h[3]))); vs.add(Math.max(V0, Math.min(V1, h[4]))); vs.add(Math.max(V0, Math.min(V1, h[5]))); }
+          const U = [...us].sort((a, b) => a - b), Vv = [...vs].sort((a, b) => a - b), N = ax === 'x' ? new V3(s, 0, 0) : new V3(0, 0, s), pos = (u, v) => ax === 'x' ? new V3(s * X, v, u) : new V3(u, v, s * Z);
+          for (let i = 0; i + 1 < U.length; i++) for (let j = 0; j + 1 < Vv.length; j++) {
+            const cu = (U[i] + U[i + 1]) / 2, cv = (Vv[j] + Vv[j + 1]) / 2; if (U[i + 1] - U[i] < 1e-4 || Vv[j + 1] - Vv[j] < 1e-4) continue;
+            if (hs.some(h => cu > h[2] && cu < h[3] && cv > h[4] && cv < h[5])) continue;
+            const a = pos(U[i], Vv[j]), b = pos(U[i + 1], Vv[j]), c = pos(U[i + 1], Vv[j + 1]), d = pos(U[i], Vv[j + 1]); tri(a, b, c, N, WALL); tri(a, c, d, N, WALL);
+          }
+        };
+        for (const s of [1, -1]) { panel('x', s, -Z, Z, y0, y1); panel('z', s, -X, X, y0, y1);
+          const N = new V3(0, 0, s);   // the end's rounded top and bevelled foot, as fans
+          for (const [M, yb] of [[arch, y1], [sill, y0]]) { const pts = [...M.entries()].sort((a, b) => a[0] - b[0]); for (let i = 0; i + 1 < pts.length; i++) tri(new V3(0, yb, s * Z), new V3(pts[i][0], pts[i][1], s * Z), new V3(pts[i + 1][0], pts[i + 1][1], s * Z), N, WALL); } }
+        // keep everything of the old shell but its flat sides and ends
+        const keep = { p: [], n: [], u: [] }, SN = src.attributes.normal, SU = src.attributes.uv;
+        for (let t = 0; t + 2 < P.count; t += 3) { if ((onX(t) && onX(t + 1) && onX(t + 2)) || (onZ(t) && onZ(t + 1) && onZ(t + 2))) continue;
+          for (let v = t; v < t + 3; v++) { keep.p.push(P.getX(v), P.getY(v), P.getZ(v)); keep.n.push(SN.getX(v), SN.getY(v), SN.getZ(v)); keep.u.push(SU ? SU.getX(v) : 0, SU ? SU.getY(v) : 0); } }
+        const ng = new THREE.BufferGeometry();
+        ng.setAttribute('position', new THREE.Float32BufferAttribute([...keep.p, ...out.p], 3)); ng.setAttribute('normal', new THREE.Float32BufferAttribute([...keep.n, ...out.n], 3)); ng.setAttribute('uv', new THREE.Float32BufferAttribute([...keep.u, ...out.u], 2));
+        o.geometry = ng;
+        // the cabin: floor, ceiling, and rows of seats facing the front (-z), none in front of the doors
+        const parts = [], col = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+        const slab = (w, h, d, x, y, z, c) => parts.push(col(new THREE.BoxGeometry(w, h, d).translate(x, y, z), c));
+        slab(2 * X - .08, .04, 2 * Z - .08, 0, y0 + .1, 0, [.22, .22, .23]); slab(2 * X - .08, .04, 2 * Z - .08, 0, y1 + .12, 0, [.78, .78, .76]);
+        const doors = holes.filter(h => h[0] === 'x' && h[4] < y0 + .2);
+        for (let z = -Z + 1.3; z < Z - .5; z += .82) for (const sx of [1, -1]) {
+          if (doors.some(h => sx === h[1] && z > h[2] - .45 && z < h[3] + .5)) continue;
+          const x = sx * (X - .52); slab(.86, .1, .44, x, y0 + .5, z, [.16, .2, .34]); slab(.86, .62, .08, x, y0 + .82, z + .24, [.16, .2, .34]); slab(.06, .06, .5, x - sx * .45, y0 + .78, z, [.55, .56, .58]);
+        }
+        for (let z = -Z + 1.2; z < Z - .4; z += 2.4) slab(.04, y1 - y0, .04, X - 1.02, (y0 + y1) / 2 + .1, z, [.75, .72, .3]);   // handrails by the aisle
+        const sg = new THREE.BufferGeometry();
+        sg.setAttribute('position', new THREE.Float32BufferAttribute(ins.p, 3)); sg.setAttribute('normal', new THREE.Float32BufferAttribute(ins.n, 3)); sg.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(ins.p.length / 3 * 2).fill(0), 2)); sg.setAttribute('color', new THREE.Float32BufferAttribute(ins.c, 3));
+        sg.setIndex([...Array(ins.p.length / 3).keys()]); parts.push(sg);
+        const cab = mergeGeometries(parts); if (cab) busCabin.push(cab.applyMatrix4(o.matrixWorld));
+      }
+    }
+    const groups = new Map(), busGlass = new THREE.MeshStandardMaterial({ color: 0x31424c, roughness: .04, metalness: .3, transparent: true, opacity: .32, depthWrite: false, envMapIntensity: .8 });
     root.traverse(o => {
       if (!o.isMesh) return;
       for (let p = o; p; p = p.parent) if (/^PREVIEW/.test(p.name)) return;
       const g = o.geometry;
       if (!flipped.has(g)) { flipped.add(g); const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); }
-      const m = pickMat(o.material), key = g.uuid + '|' + m.uuid;
+      let bus = false; for (let p = o; p; p = p.parent) if (/^P_BUS/.test(p.name)) bus = true;
+      const m = bus && o.material && o.material.name === 'M_glass' ? busGlass : pickMat(o.material), key = g.uuid + '|' + m.uuid;   // bus windows: see-through, like the cars'
       if (!groups.has(key)) groups.set(key, { g, m, list: [] }); groups.get(key).list.push(o.matrixWorld.clone());
     });
     const statics = new Map(), _v = new V3(), _n = new V3(), _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3();
@@ -747,6 +806,7 @@ export function buildWorld(scene, M, A, noise) {
           if (CS < 1e9) (W.detail || (W.detail = [])).push([im, im.boundingSphere.center.x, im.boundingSphere.center.z, im.boundingSphere.radius]); }   // far tiles of small detail are hidden (see game.js avatarLOD)
       } else for (const mx of list) { let c = g.clone().applyMatrix4(mx); if (!c.index) c.setIndex([...Array(c.attributes.position.count).keys()]); if (!statics.has(m)) statics.set(m, []); statics.get(m).push(c); }
     }
+    if (busCabin.length) statics.set(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), busCabin);
     for (const [m, list] of statics) for (let i = 0; i < list.length; i += 400) {
       const g = mergeGeometries(list.slice(i, i + 400)); if (!g) continue; const mesh = new THREE.Mesh(g, m); mesh.castShadow = !glowing.has(m); mesh.receiveShadow = true; scene.add(mesh);
     }

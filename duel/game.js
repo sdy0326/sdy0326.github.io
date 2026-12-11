@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12112046';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112046';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12112134';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112134';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -329,7 +329,7 @@ function buildRev() { try {
 const REVK = n => n.startsWith('x_exp') ? .5 : n.startsWith('rifle') ? .32 : n.startsWith('pistol') ? .26 : n.startsWith('x_crash') ? .3 : n.startsWith('imp_') ? .08 : 0;
 const SND = ('rifle0 rifle1 rifle2 rifle3 rifle4 rifle_far pistol0 pistol1 pistol2 pistol_far bolt0 bolt1 f_metalClick f_metalLatch f_cloth1 f_cloth2 f_cloth3 f_cloth4 f_clothBelt f_beltHandle1 f_dropLeather ' +
   'imp_body0 imp_body1 imp_body2 imp_dirt0 imp_dirt1 imp_dirt2 imp_metal0 imp_metal1 imp_metal2 imp_wood0 imp_wood1 imp_wood2 step_grass0 step_grass1 step_grass2 step_grass3 step_grass4 ' +
-  'step_concrete0 step_concrete1 step_concrete2 step_concrete3 step_concrete4 step_wood0 step_wood1 step_wood2 step_wood3 step_wood4 step_gravel step_leaves01 step_leaves02 step_mud02 step_stone01 v_hit1 v_hit2 v_hit3 v_hit4 v_die1 x_crash_big x_crash_glass x_crash_small x_exp_near x_exp_big1 x_exp_big2 x_exp_huge x_exp_far1 x_exp_far2 x_exp_far3 x_missile_fire x_jet x_gun_far1 x_gun_far2 x_gun_far3 x_gun_far4 x_war_loop x_fire_loop x_glass1 x_glass2 x_siren x_mg_up x_mg_fire x_mg_stop x_fl_start x_fl_loop x_fl_end x_fl_ign x_carhit0 x_carhit1 x_carhit2 x_carhit3 x_carhit4 x_carhit5 x_crash_s1 x_crash_s2 x_crash_m1 x_crash_m2 x_crash_l1 x_crash_l2 x_obpole0 x_obpole1 x_obmetal0 x_obmetal1 x_obwood x_eng_lo x_eng_hi').split(' ');
+  'step_concrete0 step_concrete1 step_concrete2 step_concrete3 step_concrete4 step_wood0 step_wood1 step_wood2 step_wood3 step_wood4 step_gravel step_leaves01 step_leaves02 step_mud02 step_stone01 v_hit1 v_hit2 v_hit3 v_hit4 v_die1 x_crash_big x_crash_glass x_crash_small x_exp_near x_exp_big1 x_exp_big2 x_exp_huge x_exp_far1 x_exp_far2 x_exp_far3 x_missile_fire x_jet x_gun_far1 x_gun_far2 x_gun_far3 x_gun_far4 x_war_loop x_fire_loop x_glass1 x_glass2 x_siren x_mg_up x_mg_fire x_mg_stop x_fl_start x_fl_loop x_fl_end x_fl_ign x_carhit0 x_carhit1 x_carhit2 x_carhit3 x_carhit4 x_carhit5 x_crash_s1 x_crash_s2 x_crash_m1 x_crash_m2 x_crash_l1 x_crash_l2 x_obpole0 x_obpole1 x_obmetal0 x_obmetal1 x_obwood x_eng_lo x_eng_hi x_tire').split(' ');
 const R5 = (n, k = 5) => [...Array(k)].map((_, i) => n + i);
 const SET = { rifle: R5('rifle'), pistol: R5('pistol', 3), cloth: ['f_cloth1', 'f_cloth2', 'f_cloth3', 'f_cloth4'], body: R5('imp_body', 3), hurt: ['v_hit1', 'v_hit2', 'v_hit3', 'v_hit4'] };
 const STEPS = { metal: ['step_concrete2', 'step_concrete4', 'step_wood1'], grass: R5('step_grass'), dirt: ['step_gravel', 'step_mud02', 'step_concrete0', 'step_concrete1'], sand: ['step_mud02', 'step_leaves02', 'step_grass1'], rock: ['step_stone01', 'step_concrete2', 'step_concrete3'],
@@ -365,7 +365,7 @@ function play(names, o = {}) {
   src.start(AC.currentTime + delay, o.off || 0); return { src, g };
 }
 /* loops recorded with 60 ms circular margins (so an mp3 decoder's start padding cannot put a click in the loop): name -> loop length in seconds */
-const LOOPR = { x_mg_fire: 2.4123, x_fl_loop: 8, x_eng_lo: 2.6, x_eng_hi: 8 };
+const LOOPR = { x_mg_fire: 2.4123, x_fl_loop: 8, x_eng_lo: 2.6, x_eng_hi: 8, x_tire: 6 };
 function voice(name, loop = true) {
   if (!AC || !BUF[name]) return null; const src = AC.createBufferSource(); src.buffer = BUF[name]; src.loop = loop; const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000;
   const g = AC.createGain(); g.gain.value = 0; const pn = AC.createStereoPanner ? AC.createStereoPanner() : AC.createGain(); src.connect(lp).connect(g).connect(pn).connect(master); const L = loop && LOOPR[name]; if (L) { src.loopStart = .06; src.loopEnd = .06 + L; } src.start(0, loop ? (L ? .06 + Math.random() * L : Math.random() * b0(name)) : 0);
@@ -617,7 +617,10 @@ function fire() {
   else if (w.hit && glassAt(E)) {}
   else if (w.hit) { burst(E, 6, w.m === 'wood' ? 0x7a5a3a : 0x9c8a70, 2, .35, .7); decal(E, w.n); impact(w.m, E); }
   const still2 = me.st === 2 ? .5 : 1;
-  me.rcP = (me.rcP || 0) + W.kick * (adsK > .7 ? .5 : 1) * still2; me.rcY = (me.rcY || 0) + (Math.random() - .5) * W.kick * .4 * still2; me.kick = 1; me.shake = me.w ? .5 : 1;
+  { // recoil follows a fixed pattern per gun (shot n of the burst), so holding a spray on target is something you can learn
+    const tn = now(); if (tn - (me.rcT || 0) > W.cool * 2200 + 160) me.rcN = 0; me.rcT = tn; const n = me.rcN = (me.rcN || 0) + 1, [pf, yf] = recoilPattern(W.id, n), k = W.kick * (adsK > .7 ? .5 : 1) * still2;
+    me.rcP = (me.rcP || 0) + k * pf * (.93 + Math.random() * .14); me.rcY = (me.rcY || 0) - k * yf * .5 * (.9 + Math.random() * .2); }
+  me.kick = 1; me.shake = me.w ? .5 : 1;
   flash.visible = true; flash.material.rotation = Math.random() * 6; if (flashL.intensity < 60) { flashL.position.copy(gp); flashL.distance = 18; flashL.intensity = 60; }
   setTimeout(() => { flash.visible = false; if (flashL.distance === 18) flashL.intensity = 0; }, 45);
   const eject = () => { const sh = shells[si++ % shells.length]; vmToWorld(gun.userData.port.getWorldPosition(sh.m.position)); sh.m.visible = true; sh.life = 2.2;
@@ -685,7 +688,7 @@ function doPing() {
   let best = null, bd = .0035;   // an enemy within ~5 degrees of the crosshair, in sight
   for (const t of targets()) { const tv = new THREE.Vector3(t.x - O.x, (t.y || 0) + 1.2 - O.y, t.z - O.z), L = tv.length(); if (L > 400) continue; tv.divideScalar(L); const a = 1 - tv.dot(Dv); if (a < bd && rayWorld(O, tv, L).t > L - .6) { bd = a; best = t; } }
   let P, k = 0; if (best) { P = new THREE.Vector3(best.x, (best.y || 0) + 2.1, best.z); k = 1; } else { const w = rayWorld(O, Dv.clone(), 400); P = O.clone().addScaledVector(Dv, Math.max(1, Math.min(w.t, 400) - .3)); }
-  pingN++; const r2 = v => Math.round(v * 100) / 100; me.pg = [pingN, r2(P.x), r2(P.y), r2(P.z), k, Date.now()]; addPing('me:' + pingN, P.x, P.y, P.z, k, '');
+  pingN++; const r2 = v => Math.round(v * 100) / 100; me.pg = [pingN, r2(P.x), r2(P.y), r2(P.z), k, wallNow()]; addPing('me:' + pingN, P.x, P.y, P.z, k, '');
 }
 function pingsUpdate() {
   const w = innerWidth, h = innerHeight;
@@ -823,7 +826,7 @@ const myBreaks = [], flying = [], tmpQ = new THREE.Quaternion();
 const rmBox = b => { W.boxV = (W.boxV || 0) + 1; b._ray = W.rayBoxes.includes(b); for (const L of [W.boxes, W.rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); } };
 const addBox = b => { W.boxV = (W.boxV || 0) + 1; if (!W.boxes.includes(b)) W.boxes.push(b); if (b._ray && !W.rayBoxes.includes(b)) W.rayBoxes.push(b); };
 function breakProp(rec, dir, speed, net) {
-  if (!rec || rec.broken) return; rec.broken = now(); rec.wall = net || Date.now(); if (!net) { myBreaks.push([rec.id, rec.wall]); if (myBreaks.length > 40) myBreaks.shift(); }
+  if (!rec || rec.broken) return; rec.broken = now(); rec.wall = net || wallNow(); if (!net) { myBreaks.push([rec.id, rec.wall]); if (myBreaks.length > 40) myBreaks.shift(); }
   for (const b of rec.boxes) rmBox(b);
   for (const c of rec.circles) for (const L of [W.circles, W.rayCyl]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
   if (W.propShow) W.propShow(rec, true);
@@ -913,7 +916,9 @@ let softClip = null;
 function makeEngine(mine) {
   if (BUF.x_eng_hi && BUF.x_eng_lo) {
     const lo = voice('x_eng_lo'), hi = voice('x_eng_hi'), e = { rec: true, lo, hi, rpm: 900, gear: 1, shiftT: 0, thr: 0 };
-    if (mine) { const n2 = AC.createBufferSource(); n2.buffer = NB; n2.loop = true; const sq = AC.createBiquadFilter(); sq.type = 'bandpass'; sq.frequency.value = 1500; sq.Q.value = 7; const sg = AC.createGain(); sg.gain.value = 0;
+    if (mine && BUF.x_tire) {   // tyres: a recorded squeal (JeffPearson, CC0) under cornering and braking
+      const nop = { setTargetAtTime() {} }; Object.assign(e, { tire: voice('x_tire'), n2: { stop() {} }, sq: { frequency: nop }, sg: { gain: nop, disconnect() {} }, cg: { gain: nop }, sc: null }); }
+    else if (mine) { const n2 = AC.createBufferSource(); n2.buffer = NB; n2.loop = true; const sq = AC.createBiquadFilter(); sq.type = 'bandpass'; sq.frequency.value = 1500; sq.Q.value = 7; const sg = AC.createGain(); sg.gain.value = 0;
       n2.connect(sq).connect(sg).connect(master); n2.start(0, Math.random()); Object.assign(e, { n2, sq, sg, cg: { gain: { setTargetAtTime() {} } }, sc: null }); }
     return e;
   }
@@ -931,7 +936,7 @@ function makeEngine(mine) {
   }
   return e;
 }
-function stopEngine(e) { const t0 = AC.currentTime; if (e.rec) { e.lo.stop(.15); e.hi.stop(.15); if (e.n2) { e.n2.stop(t0 + .05); e.sg.disconnect(); } return; } for (const o of e.o) o.stop(t0 + .05); e.nz.stop(t0 + .05); if (e.n2) e.n2.stop(t0 + .05); e.pn.disconnect(); if (e.sg) { e.sg.disconnect(); e.cg.disconnect(); } }
+function stopEngine(e) { const t0 = AC.currentTime; if (e.rec) { e.lo.stop(.15); e.hi.stop(.15); if (e.tire) e.tire.stop(.15); if (e.n2) { e.n2.stop(t0 + .05); e.sg.disconnect(); } return; } for (const o of e.o) o.stop(t0 + .05); e.nz.stop(t0 + .05); if (e.n2) e.n2.stop(t0 + .05); e.pn.disconnect(); if (e.sg) { e.sg.disconnect(); e.cg.disconnect(); } }
 function engines(t) {
   if (!AC || t - (engines.lt || 0) < 50) return; engines.lt = t; const now0 = AC.currentTime;
   for (const c of W.cars) {
@@ -963,6 +968,7 @@ function engines(t) {
       const lat = Math.abs(c.steer) * sp, brake = (keys.Space && sp > 3) || (keys.KeyS && c.v > 5) || (keys.KeyW && c.v < -3);
       const sq = clamp((lat - 4.2) / 6, 0, 1) + (brake ? clamp(sp / 14, 0, .9) : 0);
       e.sg.gain.setTargetAtTime(Math.min(.16, sq * .14), now0, .06); e.sq.frequency.setTargetAtTime(1300 + Math.random() * 500 + sp * 10, now0, .05);
+      if (e.tire) { e.tire.set(Math.min(.6, sq * .55), 0, 20000, .07); e.tire.src.playbackRate.setTargetAtTime(.92 + Math.min(.2, sp / 90), now0, .1); }
       e.cg.gain.setTargetAtTime(0, now0, .05);   // the synthetic wall scrape is off: crashes use recordings only e.sc.frequency.setTargetAtTime(500 + Math.random() * 600, now0, .05);
     }
   }
@@ -1092,10 +1098,46 @@ const brokenTex = tex(128, (x, S) => {   // the hole left behind: dark room, jag
 });
 const holeIM = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: brokenTex, roughness: .9, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 }), 700);
 holeIM.count = 0; holeIM.frustumCulled = false; scene.add(holeIM);
-const _mb = new THREE.Matrix4(), _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3(), _g4 = new THREE.Vector3();
+const _mb = new THREE.Matrix4(), _g1 = new THREE.Vector3(), _g2 = new THREE.Vector3(), _g3 = new THREE.Vector3(), _g4 = new THREE.Vector3(), _g5 = new THREE.Vector3();
+// a quad over pane g, its front facing out along g.n (a pane's u and v can come out mirrored, and a mirrored quad shows its culled back)
+function paneM(g, off) { _g1.copy(g.u).multiplyScalar(g.w); _g2.copy(g.v).multiplyScalar(g.h); _g3.copy(g.n); if (_g5.crossVectors(_g1, _g2).dot(_g3) < 0) _g1.negate(); return _mb.makeBasis(_g1, _g2, _g3).setPosition(_g4.copy(g.c).addScaledVector(g.n, off)); }
+/* a city under fire: about one upper window in five is already blown out -- an empty frame with teeth of glass, a scorched curtain hanging out,
+   a burnt-out room -- and in some of them the room is still burning. Soot licks up the wall above many. Seeded, so everyone sees the same ones */
+let burnWinM = null;
+(() => {
+  let sd = 99173; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  const room = (fire) => (x, S) => {   // 128 px: the opening and what is left inside
+    x.fillStyle = fire ? '#1a0c06' : '#0b0b0c'; x.fillRect(0, 0, S, S);
+    const g = x.createLinearGradient(0, 0, 0, S); g.addColorStop(0, 'rgba(0,0,0,.9)'); g.addColorStop(.5, fire ? 'rgba(90,40,12,.35)' : 'rgba(40,36,32,.5)'); g.addColorStop(1, fire ? 'rgba(160,70,20,.6)' : 'rgba(22,20,18,.8)'); x.fillStyle = g; x.fillRect(0, 0, S, S);
+    x.fillStyle = fire ? 'rgba(20,10,6,.9)' : 'rgba(30,28,26,.95)'; for (let i = 0; i < 3; i++) { const cx = S * (.15 + rn() * .7), w = S * (.08 + rn() * .14); x.fillRect(cx - w / 2, S * (.55 + rn() * .2), w, S); }   // burnt furniture against the light
+    for (let i = 0; i < 2; i++) { const l = rn() < .5, w = S * (.12 + rn() * .16), len = S * (.45 + rn() * .45), x0 = l ? S * .04 : S * .96 - w; x.fillStyle = fire ? 'rgba(40,26,18,.95)' : 'rgba(70,62,52,.95)';   // a curtain, torn and singed
+      x.beginPath(); x.moveTo(x0, 0); x.lineTo(x0 + w, 0); for (let k = 0; k <= 6; k++) x.lineTo(x0 + w - k * w / 6, len - (k % 2) * S * .08 - rn() * S * .1); x.closePath(); x.fill(); }
+    x.fillStyle = 'rgba(215,228,236,.9)'; x.strokeStyle = 'rgba(255,255,255,.6)'; x.lineWidth = 1;   // shards still in the frame
+    for (const side of [0, 1, 2, 3]) for (let i = 0; i < 5; i++) { if (rn() < .35) continue; const t = i / 5 + rn() * .1, d = S * (.06 + rn() * .2), w = S * (.04 + rn() * .09); x.beginPath();
+      if (side === 0) { x.moveTo(t * S, 0); x.lineTo(t * S + w, 0); x.lineTo(t * S + w * .4, d); } else if (side === 1) { x.moveTo(t * S, S); x.lineTo(t * S + w, S); x.lineTo(t * S + w * .5, S - d); }
+      else if (side === 2) { x.moveTo(0, t * S); x.lineTo(0, t * S + w); x.lineTo(d, t * S + w * .5); } else { x.moveTo(S, t * S); x.lineTo(S, t * S + w); x.lineTo(S - d, t * S + w * .5); } x.fill(); x.stroke(); }
+    x.strokeStyle = '#141210'; x.lineWidth = S * .05; x.strokeRect(0, 0, S, S);   // the charred frame
+  };
+  const glow = tex(64, (x, S) => { x.fillStyle = '#000'; x.fillRect(0, 0, S, S); const g = x.createRadialGradient(S * .5, S * 1.1, 0, S * .5, S * 1.1, S * .85); g.addColorStop(0, '#fff'); g.addColorStop(.4, '#b45a1c'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, S, S); });
+  const sootTex = tex(64, (x, S) => { x.clearRect(0, 0, S, S); for (let i = 0; i < 11; i++) { const cx = S * (.2 + rn() * .6), w = S * (.2 + rn() * .3), top = S * (.02 + rn() * .4), g = x.createLinearGradient(0, S, 0, top);
+    g.addColorStop(0, 'rgba(6,5,4,.95)'); g.addColorStop(.5, 'rgba(10,9,8,.6)'); g.addColorStop(1, 'rgba(16,15,14,0)'); x.fillStyle = g; x.beginPath(); x.moveTo(cx - w, S); x.quadraticCurveTo(cx - w * .7, top + (S - top) * .4, cx, top); x.quadraticCurveTo(cx + w * .7, top + (S - top) * .4, cx + w, S); x.fill(); } });
+  const pick = W.glass.filter(g => g.kind === 'win' && g.c.y > 3.2 && g.w < 3.5 && rn() < .2), burning = [], dead = [], soots = [];
+  for (const g of pick) { g.broken = true; (rn() < .16 ? burning : dead).push(g); if (rn() < .5) soots.push(g); }
+  const put = (list, m) => { const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, Math.max(1, list.length));
+    list.forEach((g, i) => im.setMatrixAt(i, paneM(g, .015)));
+    im.count = list.length; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); };
+  put(dead, new THREE.MeshStandardMaterial({ map: tex(128, room(false)), roughness: .8, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 }));
+  burnWinM = new THREE.MeshStandardMaterial({ map: tex(128, room(true)), emissiveMap: glow, emissive: 0xff9440, emissiveIntensity: 1.2, roughness: .8, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
+  put(burning, burnWinM);
+  const sm = new THREE.MeshStandardMaterial({ map: sootTex, transparent: true, depthWrite: false, roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3 });
+  const soot = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), sm, Math.max(1, soots.length));
+  soots.forEach((g, i) => { const h = g.h * (1.6 + rn() * 1.2); _mb.makeBasis(_g1.copy(g.u).multiplyScalar(g.w * (1.3 + rn() * .5)), _g2.set(0, h, 0), _g3.copy(g.n))
+    .setPosition(_g4.copy(g.c).add(_g2.set(0, g.h * .5 + h * .5 - .25, 0)).addScaledVector(g.n, .03)); soot.setMatrixAt(i, _mb); });
+  soot.count = soots.length; soot.instanceMatrix.needsUpdate = true; soot.computeBoundingSphere(); scene.add(soot);
+})();
 function breakPane(g, quiet) {
   if (g.broken || holeIM.count >= 700) return; g.broken = true;
-  _mb.makeBasis(_g1.copy(g.u).multiplyScalar(g.w), _g2.copy(g.v).multiplyScalar(g.h), _g3.copy(g.n)).setPosition(_g4.copy(g.c).addScaledVector(g.n, .015)); holeIM.setMatrixAt(holeIM.count++, _mb); holeIM.instanceMatrix.needsUpdate = true;
+  holeIM.setMatrixAt(holeIM.count++, paneM(g, .015)); holeIM.instanceMatrix.needsUpdate = true;
   const P = _g4.copy(g.c).addScaledVector(g.n, .1); burst(P, g.kind === 'shop' ? 10 : 6, 0xcfe0ea, 3, .12, .9);
   if (!quiet && AC) play(['x_glass1', 'x_glass2'], { p: P, ref: 8, vol: g.kind === 'shop' ? 1.1 : .85, jit: .12 });
 }
@@ -1137,6 +1179,23 @@ const breachTex = tex(256, (x, S) => {
 });
 const breachMat = new THREE.MeshStandardMaterial({ map: breachTex, transparent: true, depthWrite: false, roughness: 1, emissive: 0xff5a10, emissiveMap: breachTex, emissiveIntensity: .25, polygonOffset: true, polygonOffsetFactor: -6 });
 const breaches = [];
+/* one clock for everyone: raids, supply drops, pickups and pings run on the wall clock, so it is read from the web server's Date header
+   (the moment its second ticks over pins it to ~0.1 s), not from each player's own PC clock, which can be minutes off */
+let clockOff = 0, clockErr = 1e9;   // this PC's clock vs the web server's, so raids and drops land at the same moment for everyone
+function wallNow() { return Date.now() + clockOff; }
+async function clockSync() {   // the Date header counts whole seconds: catch the moment it ticks over, between two quick requests
+  try {
+    const url = location.href.split('#')[0]; let prev = null;
+    for (let i = 0; i < 40; i++) {
+      const t0 = Date.now(), r = await fetch(url, { method: 'HEAD', cache: 'no-store' }), t1 = Date.now(), d = Date.parse(r.headers.get('date') || '');
+      if (!Number.isFinite(d)) return;
+      if (prev && d > prev.d) { const w = t1 - prev.t0; if (w < Math.min(clockErr, 1000)) { const est = d - (prev.t0 + t1) / 2; clockErr = w; clockOff = Math.abs(est) > w / 2 ? est : 0; } if (w < 300) return; }   // a clock already right to within the measurement is left alone
+      else if (clockErr >= 1e9) { const est = d + 500 - (t0 + t1) / 2; if (Math.abs(est) > 1500) clockOff = est; }   // rough, until a tick is seen: only for a clock that is clearly off
+      prev = { d, t0 }; await new Promise(res => setTimeout(res, 60));
+    }
+  } catch (e) {}
+}
+clockSync(); setTimeout(clockSync, 9000);   // again once loading has settled, keeping the tighter of the two
 function breachNear(P) {
   let best = null, bd = 7;
   for (const b of W.boxes) { if (b.t < 6 || b.x1 - b.x0 < 6 || b.z1 - b.z0 < 6) continue; const cx = clamp(P.x, b.x0, b.x1), cz = clamp(P.z, b.z0, b.z1), d = Math.hypot(P.x - cx, P.z - cz); if (d < bd && (P.x < b.x0 || P.x > b.x1 || P.z < b.z0 || P.z > b.z1)) { bd = d; best = { b, cx, cz }; } }
@@ -1145,10 +1204,10 @@ function breachNear(P) {
   const y = 2.6 + Math.random() * Math.min(5, b.t - 6), at = new THREE.Vector3(cx, y, cz), size = 5.5 + Math.random() * 2.5;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size * 1.1), breachMat); m.position.copy(at).addScaledVector(n, .06); m.lookAt(tmp.copy(m.position).add(n)); m.rotation.z += Math.random() * .6 - .3; m.receiveShadow = true; scene.add(m);
   const fire = world.war.fx('fire', [[at.x + n.x * .5, at.y - .6, at.z + n.z * .5, 1.1]]), smoke = world.war.fx('smoke', [[at.x + n.x * 1.2, at.y + .8, at.z + n.z * 1.2, 1.4]]); scene.add(fire, smoke);
-  world.war.fires.push([at.x + n.x * .6, at.y - .4, at.z + n.z * .6, 1]);
+  const fref = [at.x + n.x * .6, at.y - .4, at.z + n.z * .6, 1]; world.war.fires.push(fref);
   spawnDebris(at, 22, n, 1); spawnDebris(tmp.set(cx, Math.min(b.t - 1, y + 4), cz).clone(), 10, n, .3);
   burst(at, 16, 0x8a8070, 7, 2.2, 2.6);
-  breaches.push([m, fire, smoke]); if (breaches.length > 10) { const o = breaches.shift(); for (const x of o) scene.remove(x); }
+  breaches.push([m, fire, smoke, fref]); if (breaches.length > 10) { const o = breaches.shift(); for (const x of o.slice(0, 3)) { scene.remove(x); if (x.geometry) x.geometry.dispose(); } const fi = world.war.fires.indexOf(o[3]); if (fi >= 0) world.war.fires.splice(fi, 1); }
 }
 
 /* ---------- air raid: every 2 minutes a jet makes a missile run across the city; it hits everyone, either team ----------
@@ -1245,9 +1304,13 @@ function addHunt(key, x, z, L) {
   raid.hunts.push({ key, P: new THREE.Vector3(x, 0, z), launch: L, hit: L + 1.6 });
 }
 function raidUpdate(t, dt) {
-  const wall = Date.now(), c = Math.floor((wall - RAID.offset + RAID.warn + 2000) / RAID.every), T = c * RAID.every + RAID.offset, rel = (wall - T) / 1000;
+  const wall = wallNow(), c = Math.floor((wall - RAID.offset + RAID.warn + 2000) / RAID.every), T = c * RAID.every + RAID.offset, rel = (wall - T) / 1000;
   if (raid.c !== c && raid.c !== null && W.restorePieces && W.restorePieces()) feed('건물 잔해가 치워졌어요', 'k');
-  if (raid.c !== c) { raid = { c, plan: raidPlan(c), done: new Set(), fired: new Set(), hunts: [], hm: { c, h: [] }, lx: me.x, lz: me.z, vx: 0, vz: 0 }; }
+  if (raid.c !== c) { raid = { c, plan: raidPlan(c), done: new Set(), fired: new Set(), hunts: [], hm: { c, h: [] }, lx: me.x, lz: me.z, vx: 0, vz: 0 };
+    // joining after this run's missiles already landed: their damage to the buildings and the craters are put in quietly, so everyone sees the same street
+    raid.plan.targets.forEach((tg, i) => { if (tg.hit < rel - .3) { raid.fired.add(i); raid.done.add(i); const P = tg.P, Y = P.y || 0;
+      if (W.breakPieces) { W.breakPieces(new THREE.Vector3(P.x, Y + 1, P.z), 6.5); if (Y > 1) W.breakPieces(new THREE.Vector3(P.x, Y - 3.2, P.z), 4.2); }
+      if (Y < 1 && world.war && world.war.scorch) world.war.scorch(P.x, .016, P.z, 4.5); } }); }
   // where am I heading? hunter missiles aim where you will be, not where you are
   if (dt > 0) { const k = Math.min(1, dt * 4); raid.vx += ((me.x - raid.lx) / dt - raid.vx) * k; raid.vz += ((me.z - raid.lz) / dt - raid.vz) * k; } raid.lx = me.x; raid.lz = me.z;
   const pl = raid.plan, el = $('raid');
@@ -1306,7 +1369,7 @@ function makeCrate() {
   g.visible = false; scene.add(g); useCrateModel(g); return g;
 }
 function dropUpdate(t) {
-  const wall = Date.now(), c = Math.floor((wall - DROP.offset) / DROP.every), rel = (wall - (c * DROP.every + DROP.offset)) / 1000 + 16;   // rel 16..28: falling, then it waits on the ground
+  const wall = wallNow(), c = Math.floor((wall - DROP.offset) / DROP.every), rel = (wall - (c * DROP.every + DROP.offset)) / 1000 + 16;   // rel 16..28: falling, then it waits on the ground
   if (!drop.obj) drop.obj = makeCrate();
   if (drop.c !== c) {
     // open sky over the avenue or a cross street: nothing overhead, nothing in the way
@@ -1362,7 +1425,7 @@ pickupModel('a/heal.json', .78, false).then(r => { if (!r) return; r.m.emissive 
 let crateModel = null; pickupModel('a/crate.json', 1.45, true).then(r => { crateModel = r; if (r && drop.obj) useCrateModel(drop.obj); });
 function useCrateModel(g) { const u = g.userData; if (!crateModel || u.model) return; if (u.flare) { u.flare.position.set(.62, 1.2, .5); u.flare.scale.setScalar(1.7); } for (const o of u.boxParts) o.visible = false; const m = new THREE.Mesh(crateModel.g, crateModel.m); m.castShadow = m.receiveShadow = true; g.add(m); u.model = m; }
 function healsUpdate(t) {
-  const W2 = Date.now();
+  const W2 = wallNow();
   for (const h of heals) {
     if (h.taken && W2 - h.taken > HEAL_BACK) h.taken = 0;
     const on = !h.taken; h.m.visible = h.glow.visible = on; if (!on) continue;
@@ -1435,7 +1498,7 @@ function sendState() {
   if (!Rm) return; const r2 = v => Math.round(v * 100) / 100, WP = WEAPONS[me.w];
   // the room keeps at most 4 KiB of presence per player and silently refuses more (then nobody sees you): keep it small
   const P = { v: 1, tt: Math.round(now()) % 1e7, n: myName, c: myColor, p: [r2(me.x), r2(me.y), r2(me.z)], r: [r2(me.yaw), r2(me.pitch)], hp: Math.round(me.hp), al: me.alive ? 1 : 0, d: me.d, kb: me.kb || '', k: me.k, sh: me.sh, sd: me.sd, ht: Object.entries(me.ht).slice(-16), rd: me.rd, w: me.w,
-    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, bn: me.burnT > now() ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, vt: me.vault ? Math.round(Math.min(1, me.vault.t / me.vault.dur) * 100) : 0, pg: me.pg && Date.now() - me.pg[5] < 6000 ? [...me.pg.slice(0, 5), Math.round((Date.now() - me.pg[5]) / 1000)] : 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => Date.now() - e[1] < HEAL_BACK).slice(-8).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => Date.now() - b[1] < 85000).slice(-12).map(e => [e[0], Math.round((Date.now() - e[1]) / 1000)]) };
+    dv: me.car ? me.car.i : -1, cs: me.car ? [r2(me.car.x), r2(me.car.z), Math.round(me.car.yaw * 1000) / 1000, r2(me.car.v)] : 0, cm: Object.entries(me.moved).slice(-8), cd: Object.entries(me.cd), tm: me.tm, ml: me.ml, gr: me.gr, st: me.st, sp: me.sprint ? 1 : 0, bn: me.burnT > now() ? 1 : 0, j: me.ground || me.swim ? 0 : 1, sw: me.swim ? 1 : 0, a: ads && adsK > .8 ? 1 : 0, rl: me.reload > 0 ? r2(1 - me.reload / WP.reload) : -1, dc: me.dc, pr: me.prot > 0 ? 1 : 0, fl: me.fl && now() - me.fl < 200 ? 1 : 0, vt: me.vault ? Math.round(Math.min(1, me.vault.t / me.vault.dur) * 100) : 0, pg: me.pg && wallNow() - me.pg[5] < 6000 ? [...me.pg.slice(0, 5), Math.round((wallNow() - me.pg[5]) / 1000)] : 0, ps: me.ride ? me.ride.c.i : -1, se: me.ride ? me.ride.seat : 0, hl: myHeals.filter(e => wallNow() - e[1] < HEAL_BACK).slice(-8).map(e => [e[0], Math.round((wallNow() - e[1]) / 1000)]), ks: me.ks || 0, hn: me.hn || 0, ad: me.ad || 0, bk: myBreaks.filter(b => wallNow() - b[1] < 85000).slice(-12).map(e => [e[0], Math.round((wallNow() - e[1]) / 1000)]) };
   let js = JSON.stringify(P);
   for (const [k, n] of [['bk', 4], ['hl', 3], ['ht', 8], ['cm', 3], ['gr', 2], ['cd', 6], ['ht', 3], ['bk', 0], ['hl', 0]]) { if (js.length < 3500) break; if (Array.isArray(P[k])) { P[k] = P[k].slice(-n); js = JSON.stringify(P); } }
   Rm.presence(P).catch(e => { if (!sendState.warned) { sendState.warned = true; console.warn('presence refused', js.length, e && e.message); } });
@@ -1497,10 +1560,10 @@ function processRoom() {
     if (al && r.al && hp < r.hp) r.hitT = now();
     if (name !== r.name || hp !== r.hp || col !== r.col || pr !== r.pr) { r.name = name; r.hp = hp; r.pr = pr; if (col !== r.col) { r.col = col; r.av.userData.setTeam(col); } setTag(r.av.userData.tag, pr ? name + ' · 보호' : name, hp, col); }
     if (r.al && !al) { bloodPool(r.x, r.y, r.z); r.dieT = now(); r.dk = DEATHS[clamp(num(q.dc) | 0, 0, DEATHS.length - 1)]; play('v_die1', { p: tmp.set(r.x, r.y + 1.5, r.z), ref: 6, sos: true, vol: .9 }); }
-    if (Array.isArray(q.bk) && W.breaks) for (const e of q.bk) { if (!Array.isArray(e)) continue; const rec = W.breaks[num(e[0]) | 0], wl = num(e[1]) > 1e11 ? num(e[1]) : Date.now() - num(e[1]) * 1000; if (rec && !rec.broken && Date.now() - wl < 85000) breakProp(rec, null, 8, wl); }
+    if (Array.isArray(q.bk) && W.breaks) for (const e of q.bk) { if (!Array.isArray(e)) continue; const rec = W.breaks[num(e[0]) | 0], wl = num(e[1]) > 1e11 ? num(e[1]) : wallNow() - num(e[1]) * 1000; if (rec && !rec.broken && wallNow() - wl < 85000) breakProp(rec, null, 8, wl); }
     const ks = num(q.ks); if (r.lastKs === undefined) r.lastKs = ks; else if (ks !== r.lastKs) { if (ks > r.lastKs && STREAK[ks] && ks >= 5) feed(name + ' · ' + STREAK[ks][0] + ' (' + ks + '연속 킬)', mate(r) ? 'k' : 'x'); r.lastKs = ks; }
-    if (Array.isArray(q.hl)) for (const e of q.hl) { if (!Array.isArray(e)) continue; const h = heals[num(e[0]) | 0], wl = num(e[1]) > 1e11 ? num(e[1]) : Date.now() - num(e[1]) * 1000; if (h && wl > h.taken && Date.now() - wl < HEAL_BACK) h.taken = wl; }
-    if (Array.isArray(q.pg) && mate(r) && (num(q.pg[5]) > 1e11 ? Date.now() - num(q.pg[5]) : num(q.pg[5]) * 1000) < 6000) addPing(p.peer + ':' + num(q.pg[0]), num(q.pg[1]), num(q.pg[2]), num(q.pg[3]), num(q.pg[4]), name);
+    if (Array.isArray(q.hl)) for (const e of q.hl) { if (!Array.isArray(e)) continue; const h = heals[num(e[0]) | 0], wl = num(e[1]) > 1e11 ? num(e[1]) : wallNow() - num(e[1]) * 1000; if (h && wl > h.taken && wallNow() - wl < HEAL_BACK) h.taken = wl; }
+    if (Array.isArray(q.pg) && mate(r) && (num(q.pg[5]) > 1e11 ? wallNow() - num(q.pg[5]) : num(q.pg[5]) * 1000) < 6000) addPing(p.peer + ':' + num(q.pg[0]), num(q.pg[1]), num(q.pg[2]), num(q.pg[3]), num(q.pg[4]), name);
     const hn = num(q.hn); if (r.lastHn === undefined) r.lastHn = hn; else if (hn > r.lastHn) { r.lastHn = hn; horn(r.x, r.z); }
     if (num(q.ad) && num(q.ad) === drop.c && !drop.claimed && drop.landed) { drop.claimed = true; feed(name + '님이 보급품(' + drop.prize.name + ')을 챙겼어요', 'x'); }
     r.vault = num(q.vt) / 100; r.burn = num(q.bn) === 1;
@@ -1548,6 +1611,14 @@ function deathClip(from) {
   if (me.st === 2) return 6; if (me.st === 1) return 5; if (!from) return 4;
   const dx = from.x - me.x, dz = from.z - me.z, a = Math.atan2(dx * Math.cos(me.yaw) - dz * Math.sin(me.yaw), -(dx * Math.sin(me.yaw) + dz * Math.cos(me.yaw)));
   return Math.abs(a) < Math.PI / 3 ? 0 : Math.abs(a) > Math.PI * 2 / 3 ? (Math.random() < .5 ? 1 : 3) : a > 0 ? 2 : 4;
+}
+// [up, right] per shot of a burst, times the gun's kick: the minigun climbs hard for half a second, then snakes right and left;
+// the pistol walks up with a right-leaning zigzag; the rifle jumps up and a little right
+function recoilPattern(id, n) {
+  if (id === 'minigun') return [n < 8 ? 1.35 : n < 20 ? .8 : .6, .9 * Math.sin(n * .33 - .6) * Math.min(1, n / 5) + .15];
+  if (id === 'pistol') return [n > 3 ? 1.15 : 1, [.2, .35, -.15, .45, .25, -.25, .4, .3][(n - 1) % 8]];
+  if (id === 'rifle') return [1, .25];
+  return [1, (Math.random() - .5) * .8];
 }
 /* ---------- on fire: a flamethrower hit sets you burning for 3 s (8 HP/s, the kill goes to whoever lit you); water puts it out.
    Everyone burning (you, other players, practice targets) carries real flames and embers on the body ---------- */
@@ -1649,6 +1720,7 @@ const S0 = () => ({ x: 0, v: 0 }), camFx = { sp: 0, sy: 0, sr: 0, pl: 0, roll: S
 function spring(s, target, dt, k = 110, c = 15) { const n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { s.v += ((target - s.x) * k - s.v * c) * h; s.x += s.v * h; } }
 function frame() {
   requestAnimationFrame(frame); const t = now(), dt = Math.min((t - last) / 1000, .05); last = t;
+  if (burnWinM) burnWinM.emissiveIntensity = 1.15 + .35 * Math.sin(t * .0071) + .2 * Math.sin(t * .0193 + 1.3);   // the burning rooms flicker
   if (playing) {
     processRoom();
     const WP = WEAPONS[me.w];
@@ -1963,7 +2035,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12112046').then(m => {
+import('./net.js?v=12112134').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
