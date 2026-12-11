@@ -144,7 +144,7 @@ const ASH = (() => {
 const sunV = new THREE.Vector3(), camF = new THREE.Vector3();
 // a blast in view throws a ripple across the screen; bullets cracking past pull the colour and the edges in (suppression)
 const shockV = new THREE.Vector3(); let shockT = 9, shockA = 0;
-function shockAt(P, d0, maxD) { if (!(d0 < maxD)) return; shockV.set(P.x, P.y || 0, P.z).project(cam); if (shockV.z > 1 || Math.abs(shockV.x) > 1.3 || Math.abs(shockV.y) > 1.3) return; grade.uniforms.uShock.value.set(shockV.x * .5 + .5, shockV.y * .5 + .5, 0); shockT = 0; shockA = Math.pow(Math.max(0, 1 - d0 / maxD), .7); }
+function shockAt(P, d0, maxD) { if (!(d0 < maxD)) return; shockV.set(P.x, P.y || 0, P.z).project(cam); if (!Number.isFinite(shockV.x + shockV.y)) return; if (shockV.z > 1 || Math.abs(shockV.x) > 1.3 || Math.abs(shockV.y) > 1.3) return; grade.uniforms.uShock.value.set(shockV.x * .5 + .5, shockV.y * .5 + .5, 0); shockT = 0; shockA = Math.pow(Math.max(0, 1 - d0 / maxD), .7); }
 composer.addPass(new RenderPass(scene, cam)); composer.addPass(vmPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(grade);
 const QUAL = { high: { pr: Math.min(devicePixelRatio, 1.5), sh: 4096, post: true, grass: 36000, shN: 1 }, mid: { pr: 1, sh: 2048, post: true, grass: 20000, shN: 2 }, low: { pr: .85, sh: 1024, post: false, grass: 8000, shN: 3 } };
 let dynPR = 1, ftAvg = 16, ftT = 0, frameN = 0, slowN = 0;
@@ -503,7 +503,7 @@ function tryVault() {
     if (Math.abs(ty - top) > .15 || !roomAt(tx, tz, top, top + 1.65)) return false;
   }
   const dur = over ? .42 + Math.min(.25, depth * .12) : .5 + climb * .12;
-  me.vault = { t: 0, dur, x0: me.x, y0: me.y, z0: me.z, x1: tx, y1: ty, z1: tz, peak: top + (over ? .25 : .1), over };
+  me.vault = { t: 0, dip: 0, dur, x0: me.x, y0: me.y, z0: me.z, x1: tx, y1: ty, z1: tz, peak: top + (over ? .25 : .1), over };
   me.vx = me.vz = me.vy = 0; me.ground = false; ads = false; play(SET.cloth, { vol: .45 }); play('f_cloth3', { vol: .35, delay: .12 }); if (climb > 1) play(R5('imp_body', 3), { vol: .25, rate: 1.4 });
   return true;
 }
@@ -1318,7 +1318,7 @@ let boomT = 0, gunT = 0, fireT = 0, ambV = null, fireV = null;
 const boomFlash = new THREE.Sprite(new THREE.SpriteMaterial({ map: softTex, color: new THREE.Color(6, 3.2, 1.4), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); boomFlash.visible = false; scene.add(boomFlash);
 // artillery beyond the city: orange flashes on the horizon, their rumble arriving seconds later
 const SF = { i: 0, q: [], add: 0, lt: 0, last: -1 }; let artT = 4000;
-function skyFlash(x, z, k, at) { const dx = x - cam.position.x, dz = z - cam.position.z, L = Math.hypot(dx, dz) || 1; SF.q.push([at, dx / L, dz / L, k]); }
+function skyFlash(x, z, k, at) { const dx = x - cam.position.x, dz = z - cam.position.z, L = Math.hypot(dx, dz) || 1; if (!Number.isFinite(dx / L + dz / L + k)) return; SF.q.push([at, dx / L, dz / L, k]); }
 function skyFx(t, dt) {
   for (let i = SF.q.length - 1; i >= 0; i--) { const e = SF.q[i]; if (t >= e[0]) { SF.i = Math.max(SF.i, e[3]); skyU.uFD.value.set(e[1], 0, e[2]); SF.q.splice(i, 1); } }
   SF.i *= Math.exp(-dt * 8); if (SF.i < .01) SF.i = 0; skyU.uFI.value = SF.i * (.8 + Math.random() * .2);
@@ -1559,7 +1559,7 @@ function hud() {
 /* ---------- loop ---------- */
 let last = now(), sendT = 0, orbit = 0, statT = 0;
 const sway = { x: 0, y: 0 }, lerp = (a, b, t) => a + (b - a) * t;
-const S0 = () => ({ x: 0, v: 0 }), camFx = { sp: 0, sy: 0, sr: 0, pl: 0, roll: S0(), land: S0() }, VS = { lx: S0(), ly: S0(), roll: S0(), kz: S0(), kp: S0(), land: S0() }, fpArgs = { bolt: 0, rel: -1 };
+const S0 = () => ({ x: 0, v: 0 }), camFx = { sp: 0, sy: 0, sr: 0, pl: 0, roll: S0(), land: S0(), good: new THREE.Vector3(0, 2, 0) }, VS = { lx: S0(), ly: S0(), roll: S0(), kz: S0(), kp: S0(), land: S0() }, fpArgs = { bolt: 0, rel: -1 };
 // a damped spring toward a target (stiffness k, damping c): slightly bouncy, like a held weapon
 function spring(s, target, dt, k = 110, c = 15) { const n = Math.ceil(dt / .008), h = dt / n; for (let i = 0; i < n; i++) { s.v += ((target - s.x) * k - s.v * c) * h; s.x += s.v * h; } }
 function frame() {
@@ -1576,7 +1576,7 @@ function frame() {
         try { if (WP.flame) fireFlame(); else fire(); } finally { rb.t = rt; me.driveBy = false; } if (!WP.auto) firing = false;
       } else if (firing && (WP.melee || WP.throwable)) firing = false;
     }
-    else if (me.alive && me.vault) vaultStep(dt);
+    else if (me.alive && me.vault) { vaultStep(dt); cam.position.set(me.x, me.y + me.eye + camFx.land.x - (me.vault ? me.vault.dip * .28 : 0), me.z); }
     else if (me.alive) {
       const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), len = Math.hypot(f, s) || 1, shift = keys.ShiftLeft || keys.ShiftRight;
       const wasSprint = me.sprint; me.sprint = shift && f > 0 && me.st === 0 && !ads && !me.swim && me.ground;
@@ -1626,7 +1626,7 @@ function frame() {
       const amp = scoped ? [.0055, .0032, .0012][me.st] * (hs > .5 ? 2.2 : 1) * (me.holding ? .12 : me.tired > 0 ? 2.4 : 1) : 0, ts = t / 1000;
       sway.x += ((Math.sin(ts * .9) + Math.sin(ts * 2.3 + 1) * .35) * amp - sway.x) * Math.min(1, dt * 6); sway.y += ((Math.sin(ts * 1.3 + 2) * .8 + Math.sin(ts * 3.1) * .25) * amp - sway.y) * Math.min(1, dt * 6);
       const sideB = me.ground && !me.ride ? Math.sin(me.bob) * .022 * Math.min(hs / 6, 1) * (1 - adsK * .8) : 0;
-      cam.position.set(me.x + Math.cos(me.yaw) * sideB, me.y + me.eye + (me.ride ? .25 : 0) + (me.ground && !me.ride ? Math.sin(me.bob * 2) * .035 * Math.min(hs / 6, 1) * (1 - adsK * .6) : 0) + camFx.land.x - (me.vault ? me.vault.dip * .28 : 0), me.z - Math.sin(me.yaw) * sideB);
+      cam.position.set(me.x + Math.cos(me.yaw) * sideB, me.y + me.eye + (me.ride ? .25 : 0) + (me.ground && !me.ride ? Math.sin(me.bob * 2) * .035 * Math.min(hs / 6, 1) * (1 - adsK * .6) : 0) + camFx.land.x - (me.vault ? (me.vault.dip || 0) * .28 : 0), me.z - Math.sin(me.yaw) * sideB);
     } else {
       // death: watch your own body fall from behind
       const e = (t - me.dieT) / 1000, kr = me.killer && me.killer.r;
@@ -1641,6 +1641,7 @@ function frame() {
       }
       const left = Math.ceil((me.respawnAt - t) / 1000); if (!roundOver) msg(left > 0 ? `${$('msg').textContent.split(' · ')[0]} · ${left}초 후 부활` : ''); if (t >= me.respawnAt && !roundOver) respawn();
     }
+    { const cp = cam.position; if (Number.isFinite(cp.x + cp.y + cp.z)) camFx.good.copy(cp); else cp.copy(camFx.good); if (!Number.isFinite(camFx.land.x + camFx.land.v)) camFx.land.x = camFx.land.v = 0; if (!Number.isFinite(me.pitch + me.yaw)) { me.pitch = 0; me.yaw = 0; } }
     if (me.rcP || me.rcY) { const kr = 1 - Math.exp(-dt * 32), ap = me.rcP * kr, ay = me.rcY * kr; me.pitch = clamp(me.pitch + ap, -1.45, 1.45); me.yaw += ay; me.rcP -= ap; me.rcY -= ay; if (Math.abs(me.rcP) + Math.abs(me.rcY) < 1e-5) me.rcP = me.rcY = 0; }
     me.shake = Math.max(0, me.shake - dt * 6);
     { // shake as smooth layered waves (no per-frame random jitter), a slight lean into strafes, a sprung dip on landing
@@ -1731,7 +1732,10 @@ function frame() {
       if (d._hp !== d.hp) { d._hp = d.hp; setTag(d.av.userData.tag, '연습 표적', d.hp, '#cbd2dc'); }
       drive(d.av, d, dt, t);
     }
-    if (meAv && meAv.visible) drive(meAv, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: 0, vx: 0, vz: 0, st: me.st, al: false, dk: DEATHS[me.dc], dieT: me.dieT }, dt, t);
+    if (meAv) { const inCar = me.alive && !!me.car;
+      if (inCar !== !!meAv.userData.inCar) { meAv.userData.inCar = inCar; if (inCar) { meAv.visible = true; meAv.userData.setWeapon(me.w); } else if (me.alive) { meAv.visible = false; meAv.userData.patch.mesh.visible = false; } }
+      if (inCar) { drive(meAv, { x: me.x, y: me.y, z: me.z, yaw: me.car.yaw, pitch: 0, vx: 0, vz: 0, st: 1, al: true }, dt, t); meAv.userData.tag.visible = false; }
+      else if (meAv.visible && !me.alive) drive(meAv, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: 0, vx: 0, vz: 0, st: me.st, al: false, dk: DEATHS[me.dc], dieT: me.dieT }, dt, t); }
     if (!roundOver && remotes.size && me.tm >= 0) {
       const sc = teamScores(), wt = sc[0] >= WIN ? 0 : sc[1] >= WIN ? 1 : -1;
       if (wt >= 0) {
