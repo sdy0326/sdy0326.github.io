@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=12112257';
-import { buildWar } from './war.js?v=12112257';
+import { wbox, wcyl, tex } from './models.js?v=12112313';
+import { buildWar } from './war.js?v=12112313';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
@@ -807,11 +807,27 @@ export function buildWorld(scene, M, A, noise) {
       if (!flipped.has(g)) { flipped.add(g); const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); }
       let bus = false; for (let p = o; p; p = p.parent) if (/^P_BUS/.test(p.name)) bus = true;
       const m = bus && o.material && o.material.name === 'M_glass' ? busGlass : pickMat(o.material), key = g.uuid + '|' + m.uuid;   // bus windows: see-through, like the cars'
-      if (!groups.has(key)) groups.set(key, { g, m, list: [] }); groups.get(key).list.push(o.matrixWorld.clone());
+      let bld = null; for (let p = o; p; p = p.parent) if (/^BLD_/.test(p.name)) bld = p.name;
+      if (!groups.has(key)) groups.set(key, { g, m, list: [], blds: [] }); const G0 = groups.get(key); G0.list.push(o.matrixWorld.clone()); G0.blds.push(bld);
     });
     const statics = new Map(), _v = new V3(), _n = new V3(), _a = new V3(), _b = new V3(), _c = new V3(), _d = new V3();
+    // towers an air raid can bring down: tall, whole, not a walk-in lot. Each keeps its own triangles (still drawn in the merged city
+    // meshes, but findable), its window modules, and a copy of all of it to drop when it falls
+    const TW = W.towers = SP.bld.filter(b => b.h >= 26 && !b.open && !b.ruin && !(SP.open || []).some(r => r[0] < b.x1 + 1 && r[2] > b.x0 - 1 && r[1] < b.z1 + 1 && r[3] > b.z0 - 1))
+      .map((b, id) => ({ id, rec: b, x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, h: b.h, geos: new Map(), ranges: [], inst: [] }));
+    const inTower = (t, x, y, z) => { const e = y > 2.2 ? 1.8 : .3; return y > -.5 && x > t.x0 - e && x < t.x1 + e && z > t.z0 - e && z < t.z1 + e; };
+    const towerOf = (x, y, z) => TW.find(t => inTower(t, x, y, z));
+    const addTowerGeo = (t, m, g) => { if (!t.geos.has(m)) t.geos.set(m, []); t.geos.get(m).push(g); };
+    const splitByTower = c => {   // world-space geometry -> { rest, parts: [[tower, geo]] } by triangle centroid
+      const ng = c.index ? c.toNonIndexed() : c, P = ng.attributes.position, buckets = new Map(); let any = false;
+      for (let t = 0; t + 2 < P.count; t += 3) { const x = (P.getX(t) + P.getX(t + 1) + P.getX(t + 2)) / 3, y = (P.getY(t) + P.getY(t + 1) + P.getY(t + 2)) / 3, z = (P.getZ(t) + P.getZ(t + 1) + P.getZ(t + 2)) / 3;
+        const tw = towerOf(x, y, z), k = tw ? tw.id : -1; if (tw) any = true; if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(t); }
+      if (!any) return null;
+      const sub = tris => { const g = new THREE.BufferGeometry(); for (const [n, A] of Object.entries(ng.attributes)) { const arr = new Float32Array(tris.length * 3 * A.itemSize); tris.forEach((t, j) => { for (let v = 0; v < 3; v++) for (let q = 0; q < A.itemSize; q++) arr[(j * 3 + v) * A.itemSize + q] = A.array[(t + v) * A.itemSize + q]; }); g.setAttribute(n, new THREE.BufferAttribute(arr, A.itemSize)); } g.setIndex([...Array(tris.length * 3).keys()]); return g; };
+      return { rest: buckets.has(-1) ? sub(buckets.get(-1)) : null, parts: [...buckets.entries()].filter(([k]) => k >= 0).map(([k, tris]) => [TW[k], sub(tris)]) };
+    };
     const pane = (Cc, U, V, N, kind) => W.glass.push({ c: Cc.clone(), u: U.clone().normalize(), v: V.clone().normalize(), n: N.clone().normalize(), w: U.length(), h: V.length(), kind, broken: false });
-    for (const { g, m, list } of groups.values()) {
+    for (const { g, m, list, blds } of groups.values()) {
       if ((m === MT.glass || m === MT.glassLit) && list.length >= 4) {   // window modules: one pane per instance, from the glass quad's box
         g.computeBoundingBox(); const bb = g.boundingBox, sz = bb.getSize(new V3()), ctr = bb.getCenter(new V3()), thin = sz.x < sz.y && sz.x < sz.z ? 0 : sz.y < sz.z ? 1 : 2;
         const ax = [0, 1, 2].filter(k => k !== thin), e = k => new V3(k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0), nl = new V3().fromBufferAttribute(g.attributes.normal, 0);
@@ -831,14 +847,54 @@ export function buildWorld(scene, M, A, noise) {
         // a module used all over the city (window frames: ~1300 of them) is split into 80 m tiles, so the tiles out of view are skipped
         const tri = (g.index ? g.index.count : g.attributes.position.count) / 3, CS = tri * list.length > 20000 ? 80 : 1e9, cast = !glowing.has(m) && list.length < 40, cells = new Map();
         for (const mx of list) { const k = Math.floor(mx.elements[12] / CS) + ',' + Math.floor(mx.elements[14] / CS); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(mx); }
-        for (const part of cells.values()) { const im = new THREE.InstancedMesh(g, m, part.length); part.forEach((mx, i) => im.setMatrixAt(i, mx)); im.computeBoundingSphere(); im.castShadow = cast; im.receiveShadow = true; scene.add(im);
+        for (const part of cells.values()) { const im = new THREE.InstancedMesh(g, m, part.length); part.forEach((mx, i) => { im.setMatrixAt(i, mx); const t = TW.length && towerOf(mx.elements[12], mx.elements[13], mx.elements[14]); if (t) t.inst.push([im, i, mx.clone(), g, m]); }); im.computeBoundingSphere(); im.castShadow = cast; im.receiveShadow = true; scene.add(im);
           if (CS < 1e9) (W.detail || (W.detail = [])).push([im, im.boundingSphere.center.x, im.boundingSphere.center.z, im.boundingSphere.radius]); }   // far tiles of small detail are hidden (see game.js avatarLOD)
-      } else for (const mx of list) { let c = g.clone().applyMatrix4(mx); if (!c.index) c.setIndex([...Array(c.attributes.position.count).keys()]); if (!statics.has(m)) statics.set(m, []); statics.get(m).push(c); }
+      } else list.forEach((mx, li) => { let c = g.clone().applyMatrix4(mx); if (!c.index) c.setIndex([...Array(c.attributes.position.count).keys()]); if (!statics.has(m)) statics.set(m, []);
+        const sp = blds[li] && TW.length ? splitByTower(c) : null;
+        if (!sp) { statics.get(m).push(c); return; }
+        if (sp.rest) statics.get(m).push(sp.rest);
+        for (const [t, tg] of sp.parts) { tg.userData.tw = t.id; statics.get(m).push(tg); addTowerGeo(t, m, tg); } });
     }
     if (busCabin.length) statics.set(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85 }), busCabin);
     for (const [m, list] of statics) for (let i = 0; i < list.length; i += 400) {
-      const g = mergeGeometries(list.slice(i, i + 400)); if (!g) continue; const mesh = new THREE.Mesh(g, m); mesh.castShadow = !glowing.has(m); mesh.receiveShadow = true; scene.add(mesh);
+      const chunk = list.slice(i, i + 400), g = mergeGeometries(chunk); if (!g) continue; const mesh = new THREE.Mesh(g, m); mesh.castShadow = !glowing.has(m); mesh.receiveShadow = true; scene.add(mesh);
+      let vo = 0; for (const c of chunk) { const n = c.attributes.position.count; if (c.userData.tw != null) TW[c.userData.tw].ranges.push({ mesh, s: vo, n, orig: g.attributes.position.array.slice(vo * 3, (vo + n) * 3) }); vo += n; }
     }
+    // a tower coming down: hide it where it stands (and its colliders), then bring it back for the next round
+    const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+    W.towerDown = (id, down) => { const t = TW[id]; if (!t || !!t.down === down) return; t.down = down;
+      const dirty = new Set();
+      for (const r of t.ranges) { const A = r.mesh.geometry.attributes.position; if (down) A.array.fill(0, r.s * 3, (r.s + r.n) * 3); else A.array.set(r.orig, r.s * 3); A.needsUpdate = true; }
+      for (const [im, i, mx] of t.inst) { im.setMatrixAt(i, down ? ZERO : mx); dirty.add(im); } for (const im of dirty) im.instanceMatrix.needsUpdate = true;
+      const b = t.rec.box; if (b) for (const L of [boxes, rayBoxes]) { const i = L.indexOf(b); if (down && i >= 0) L.splice(i, 1); if (!down && i < 0) L.push(b); }
+      W.boxV = (W.boxV || 0) + 1; };
+    // the falling copy: the tower's own triangles and window modules, pivoting at the foot of its street face
+    W.towerProxy = id => { const t = TW[id]; if (t.proxy) return t.proxy; const g = new THREE.Group(), cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2;
+      for (const [, , mx, ig, m] of t.inst) addTowerGeo(t, m, ig.clone().applyMatrix4(mx));   // its window modules, copied only now
+      for (const [m, list] of t.geos) { const mg = mergeGeometries(list.map(x => { const c = x.index ? x.toNonIndexed() : x.clone(); for (const k of Object.keys(c.attributes)) if (!['position', 'normal', 'uv'].includes(k)) c.deleteAttribute(k); if (!c.attributes.uv) c.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(c.attributes.position.count * 2), 2)); return c; }));
+        if (!mg) continue; mg.translate(-cx, 0, -cz); const me = new THREE.Mesh(mg, m); me.castShadow = true; g.add(me); }
+      g.position.set(cx, 0, cz); g.visible = false; scene.add(g); t.proxy = g; return g; };
+    // what is left: a mound of broken concrete over the lot spilling into the street, slabs sticking out of it, a corner of wall still standing
+    W.towerRubble = (id, k) => { const t = TW[id]; const show = k > 0;
+      if (!t.rubble && show) { const w = t.x1 - t.x0 + 7, d = t.z1 - t.z0 + 7, hm = Math.min(9, t.h * .14 + 2.5), cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2;
+        let sd = 1 + id * 977; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+        const nx = Math.ceil(w / 1.6), nz = Math.ceil(d / 1.6), pg = new THREE.PlaneGeometry(w, d, nx, nz).rotateX(-Math.PI / 2), P = pg.attributes.position;
+        for (let i = 0; i < P.count; i++) { const u = P.getX(i) / (w / 2), v = P.getZ(i) / (d / 2), e = Math.max(Math.abs(u), Math.abs(v)), f = 1 - Math.min(1, Math.max(0, (e - .5) / .5)) ** 1.6;
+          P.setY(i, Math.max(0, hm * f * (.78 + rn() * .3) + (rn() - .5) * .5 - .2)); }
+        pg.computeVertexNormals(); const g = new THREE.Group(); g.position.set(cx, 0, cz);
+        const mound = new THREE.Mesh(pg, MT.conc); mound.castShadow = mound.receiveShadow = true; g.add(mound);
+        const fac = [...t.geos.keys()].find(m => /fac|plaster|brick/.test(m.name || '')) || MT.conc;
+        const slabs = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), MT.conc, 26), o = new THREE.Object3D();
+        for (let i = 0; i < 26; i++) { const x = (rn() - .5) * w * .75, z = (rn() - .5) * d * .75; o.position.set(x, hm * .55 * (1 - Math.max(Math.abs(x) / w, Math.abs(z) / d) * 1.2) + .6, z); o.rotation.set((rn() - .5) * 1.4, rn() * 6.3, (rn() - .5) * 1.4); o.scale.set(2 + rn() * 4, .3 + rn() * .25, 1.2 + rn() * 2.5); o.updateMatrix(); slabs.setMatrixAt(i, o.matrix); }
+        slabs.castShadow = slabs.receiveShadow = true; g.add(slabs);
+        const wh = Math.min(t.h * .35, 16), wall = new THREE.Mesh(new THREE.BoxGeometry(5.5, wh, .4), fac); wall.position.set(-w / 2 + 6, wh / 2, -d / 2 + 3.6); wall.rotation.y = .04; wall.castShadow = true; g.add(wall);
+        g.visible = false; scene.add(g); t.rubble = g; t.rubbleH = hm; t.wallH = wh; t.rubbleBoxes = []; }
+      if (!t.rubble) return; t.rubble.visible = show; t.rubble.scale.y = Math.max(.02, Math.min(1, k));
+      const want = k >= 1;
+      if (want && !t.rubbleBoxes.length) { const w = t.x1 - t.x0 + 7, d = t.z1 - t.z0 + 7, cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2, hm = t.rubbleH;   // terraces you can climb
+          for (let i = 0; i < 6; i++) { const f = 1 - i / 6, ex = w / 2 * (.5 + .5 * f), ez = d / 2 * (.5 + .5 * f); t.rubbleBoxes.push(solid(cx - ex, cz - ez, cx + ex, cz + ez, -1, hm * (i + 1) / 6.6, 'stone')); }
+          t.rubbleBoxes.push(solid(cx - w / 2 + 3.25, cz - d / 2 + 3.4, cx - w / 2 + 8.75, cz - d / 2 + 3.8, -1, t.wallH, 'stone')); W.boxV = (W.boxV || 0) + 1; }
+      if (!want && t.rubbleBoxes.length) { for (const b of t.rubbleBoxes) for (const L of [boxes, rayBoxes]) { const i = L.indexOf(b); if (i >= 0) L.splice(i, 1); } t.rubbleBoxes = []; W.boxV = (W.boxV || 0) + 1; } };
   }
   const war = buildWar(scene, { W, solid, rects, rnd, tex, MT, hulkProto, put, wbox, q: A.q, mergeObj: typeof mergeObjX === 'function' ? mergeObjX : null });
   // cars and vans: instanced, painted per instance

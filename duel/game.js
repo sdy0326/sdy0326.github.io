@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12112257';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112257';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12112313';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112313';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -299,6 +299,7 @@ function burst(p, n, color, speed, size, life) {
   }
 }
 function decal(p, n) { holeMark(p, n, .02, .5 + Math.random() * .3); }
+const facadeIMs = [];   // instanced marks on walls (bullet holes, blown-out windows, soot): hidden with a tower that comes down
 /* the streets have seen fighting: bursts of bullet holes on the walls along them, laid once from seeded rays (one instanced mesh) */
 (() => {
   const N = 1100, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(.16, .16), decalMat, N); im.count = 0; im.receiveShadow = true;
@@ -314,7 +315,7 @@ function decal(p, n) { holeMark(p, n, .02, .5 + Math.random() * .3); }
       o.position.copy(P2).addScaledVector(w.n, .015); o.lookAt(P2.x + w.n.x, P2.y + w.n.y, P2.z + w.n.z); o.rotateZ(rn() * 6.28); o.scale.setScalar(.4 + rn() * .45); o.updateMatrix(); im.setMatrixAt(k++, o.matrix);
     }
   }
-  im.count = k; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im);
+  im.count = k; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); facadeIMs.push(im);
 })();
 
 /* ---------- audio: recorded sounds, placed by distance and direction, delayed by the speed of sound ---------- */
@@ -1272,7 +1273,7 @@ let burnWinM = null;
   for (const g of pick) { g.broken = true; (rn() < .16 ? burning : dead).push(g); if (rn() < .5) soots.push(g); }
   const put = (list, m) => { const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, Math.max(1, list.length));
     list.forEach((g, i) => im.setMatrixAt(i, paneM(g, .015)));
-    im.count = list.length; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); };
+    im.count = list.length; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im); facadeIMs.push(im); };
   put(dead, new THREE.MeshStandardMaterial({ map: tex(128, room(false)), roughness: .8, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 }));
   burnWinM = new THREE.MeshStandardMaterial({ map: tex(128, room(true)), emissiveMap: glow, emissive: 0xff9440, emissiveIntensity: 1.2, roughness: .8, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2 });
   put(burning, burnWinM);
@@ -1280,7 +1281,7 @@ let burnWinM = null;
   const soot = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), sm, Math.max(1, soots.length));
   soots.forEach((g, i) => { const h = g.h * (1.6 + rn() * 1.2); _mb.makeBasis(_g1.copy(g.u).multiplyScalar(g.w * (1.3 + rn() * .5)), _g2.set(0, h, 0), _g3.copy(g.n))
     .setPosition(_g4.copy(g.c).add(_g2.set(0, g.h * .5 + h * .5 - .25, 0)).addScaledVector(g.n, .03)); soot.setMatrixAt(i, _mb); });
-  soot.count = soots.length; soot.instanceMatrix.needsUpdate = true; soot.computeBoundingSphere(); scene.add(soot);
+  soot.count = soots.length; soot.instanceMatrix.needsUpdate = true; soot.computeBoundingSphere(); scene.add(soot); facadeIMs.push(soot);
 })();
 function breakPane(g, quiet) {
   if (g.broken || holeIM.count >= 700) return; g.broken = true;
@@ -1370,7 +1371,17 @@ function raidPlan(c) {
     const lot = (W.spec.open || []).find(r => P.x > r[0] && P.x < r[2] && P.z > r[1] && P.z < r[3]); if (lot) P.y = lot[4];   // a walk-in building: it lands on the roof and smashes through
     else for (const b of W.boxes) if (b.t > 2.5 && P.x > b.x0 && P.x < b.x1 && P.z > b.z0 && P.z < b.z1) { /* walk-in buildings count as buildings too */ const e = [P.x - b.x0, b.x1 - P.x, P.z - b.z0, b.z1 - P.z], j = e.indexOf(Math.min(...e)); if (j === 0) P.x = b.x0 - 1.5; else if (j === 1) P.x = b.x1 + 1.5; else if (j === 2) P.z = b.z0 - 1.5; else P.z = b.z1 + 1.5; }   // into the street, not inside a building
     const along = P.clone().sub(C).dot(dir), launch = (RAID.lead + along - 110) / RAID.speed; targets.push({ P, launch, hit: launch + 1.5 }); }
-  return { dir, C, start: C.clone().addScaledVector(dir, -RAID.lead).setY(70), targets };
+  // most raids end with a tower: one more missile into the foot of the nearest tall building, and a few seconds later it comes down
+  let collapse = null; const TW = W.towers || [];
+  if (TW.length && rnd() < .7) {
+    let best = null, bd = 1e9; for (const t of TW) { const d = Math.hypot(clamp(C.x, t.x0, t.x1) - C.x, clamp(C.z, t.z0, t.z1) - C.z); if (d < bd) { bd = d; best = t; } }
+    if (bd > 70) best = TW[Math.floor(rnd() * TW.length) % TW.length];
+    const cx = (best.x0 + best.x1) / 2, cz = (best.z0 + best.z1) / 2, P = new THREE.Vector3(clamp(C.x, best.x0, best.x1), 0, clamp(C.z, best.z0, best.z1));
+    const e = [P.x - best.x0, best.x1 - P.x, P.z - best.z0, best.z1 - P.z], j = e.indexOf(Math.min(...e)); if (j === 0) P.x = best.x0 - 1.5; else if (j === 1) P.x = best.x1 + 1.5; else if (j === 2) P.z = best.z0 - 1.5; else P.z = best.z1 + 1.5;
+    const launch = Math.max(...targets.map(t => t.launch)) + .7; targets.push({ P, launch, hit: launch + 1.5 });
+    const dl = Math.hypot(P.x - cx, P.z - cz) || 1; collapse = { id: best.id, t0: launch + 1.5 + 3.2, P: P.clone(), dx: (P.x - cx) / dl, dz: (P.z - cz) / dl };
+  }
+  return { dir, C, start: C.clone().addScaledVector(dir, -RAID.lead).setY(70), targets, collapse };
 }
 function makeJet() {
   const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x5a5f66, metalness: .6, roughness: .45 }), dk = new THREE.MeshStandardMaterial({ color: 0x24272b, metalness: .5, roughness: .5 });
@@ -1450,14 +1461,80 @@ function addHunt(key, x, z, L) {
   if (!raid.plan || raid.hunts.some(h => h.key === key) || raid.hunts.length > 40 || !isFinite(x) || !isFinite(z) || !(L >= 0 && L < 12)) return;
   raid.hunts.push({ key, P: new THREE.Vector3(x, 0, z), launch: L, hit: L + 1.6 });
 }
+/* ---------- a tower comes down: it shudders, drops into its own dust and becomes a mound of rubble; a dust storm rolls out through the
+   streets, and inside it you can barely see and everything sounds far away. Everyone sees the same tower at the same moment ---------- */
+const _z4 = new THREE.Matrix4().makeScale(0, 0, 0);
+function decorHide(t, on) {
+  const inF = (x, y, z) => y > .15 && x > t.x0 - 1.9 && x < t.x1 + 1.9 && z > t.z0 - 1.9 && z < t.z1 + 1.9;
+  if (on) { t.decor = []; for (const im of [...facadeIMs, holeIM]) { let d = false; for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, _mb); const E = _mb.elements; if (inF(E[12], E[13], E[14])) { t.decor.push([im, i, _mb.clone()]); im.setMatrixAt(i, _z4); d = true; } } if (d) im.instanceMatrix.needsUpdate = true; }
+    t.glassOff = W.glass.filter(g => !g.broken && inF(g.c.x, g.c.y, g.c.z)); for (const g of t.glassOff) g.broken = true; }
+  else { for (const [im, i, m] of t.decor || []) { im.setMatrixAt(i, m); im.instanceMatrix.needsUpdate = true; } t.decor = []; for (const g of t.glassOff || []) g.broken = false; t.glassOff = []; }
+}
+function towerBack(cl) { const t = W.towers[cl.id]; if (!t) return; W.towerDown(cl.id, false); W.towerRubble(cl.id, 0); decorHide(t, false); if (t.proxy) t.proxy.visible = false; cl.on = false; }
+let dustK = 0, dustWas = false, dustRing = 0;
+const dustEl = (() => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:24;opacity:0'; document.body.append(d); return d; })();
+function collapseUpdate(cl, rel, dt, t) {
+  const s = rel - cl.t0, T = W.towers && W.towers[cl.id]; if (!T || s < 0 || cl.silent || s > 24) return;
+  const cx = (T.x0 + T.x1) / 2, cz = (T.z0 + T.z1) / 2, P = tmp2.set(cx, 0, cz);
+  if (!cl.on) { cl.on = true; W.towerDown(cl.id, true); decorHide(T, true);
+    if (raid.quiet || s > 7) { W.towerRubble(cl.id, 1); cl.done = cl.silent = true; return; }   // it already happened (or you were not here yet): just the rubble
+    cl.px = W.towerProxy(cl.id); cl.px.visible = true; cl.px.position.set(cx, 0, cz); cl.px.rotation.set(0, 0, 0); W.towerRubble(cl.id, .02); cl.snd = 0; cl.hurtT = 0;
+    const d0 = Math.hypot(cx - me.x, cz - me.z); if (d0 < 160) feed('건물이 무너진다!', 'x'); }
+  const d0 = Math.hypot(cx - cam.position.x, cz - cam.position.z), pan = panOf(cx, cz), sd = d0 / 343, Q2 = { x: cx, y: 4, z: cz };
+  const qf = Q === QUAL.low ? .45 : Q === QUAL.mid ? .75 : 1, w2 = (T.x1 - T.x0) / 2, d2 = (T.z1 - T.z0) / 2, f = clamp((s - .8) / 4.8, 0, 1), px = cl.px;
+  if (!cl.done) {
+  // sound: a groan, then the long roar of it coming down, then the last of it settling
+  if (AC) { const cue = k => { if (cl.snd >= k) return false; cl.snd = k; return true; };
+    if (s >= 0 && cue(1)) { play('x_crash_big', { p: Q2, ref: 70, vol: 1.6, rate: .42, sos: true }); play(R5('imp_metal', 3), { p: Q2, ref: 40, vol: 1.1, rate: .38, delay: .3 + sd }); }
+    if (s >= .8 && cue(2)) { play('x_exp_debris', { p: Q2, ref: 90, vol: 2.2, rate: .62, delay: sd }); play('x_exp_huge', { p: Q2, ref: 90, vol: 1.3, rate: .55, sos: true }); noiseHit(clamp(1.2 - d0 / 200, .15, 1), 170, 7, pan, 'lowpass', sd); tone(27, 7, clamp(.7 - d0 / 300, .1, .6), 'sine', 21, pan, sd); }
+    if (s >= 2.6 && cue(3)) play('x_exp_debris', { p: Q2, ref: 80, vol: 1.8, rate: .74, delay: sd });
+    if (s >= 5.4 && cue(4)) { play('x_crash_big', { p: Q2, ref: 60, vol: 1.7, rate: .5, sos: true }); play('x_exp_rubble', { p: Q2, ref: 40, vol: 1.4, rate: .6, delay: .2 + sd }); } }
+  // the fall: a shudder, then down into the dust, leaning toward the street it was hit from
+  if (px) { const sh = s < .9 ? .07 * Math.sin(t * .07) : 0, lean = .11 * f * f;
+    px.position.set(cx + sh, -T.h * 1.03 * f ** 1.7, cz + sh * .6); px.rotation.set(cl.dz * lean, 0, -cl.dx * lean); px.visible = s < 6.6; }
+  W.towerRubble(cl.id, clamp((s - .9) / 5, .02, 1));
+  // dust: out of the windows as it shudders, then a wall of it rolling out from the foot in every direction, and a plume above
+  if (s < 9) { cl.acc = (cl.acc || 0) + dt * (s < .9 ? 18 : s < 6 ? 34 : 14) * qf;
+    while (cl.acc >= 1) { cl.acc--; const l = .4 + Math.random() * .08, col = [l * 1.12, l, l * .84];
+      if (s < .9) { const side = Math.random() * 4 | 0, u = Math.random() * 2 - 1, y = (.2 + Math.random() * .8) * T.h;
+        _bp.set(side < 2 ? cx + (side ? w2 : -w2) : cx + u * w2, y, side < 2 ? cz + u * d2 : cz + (side === 2 ? d2 : -d2)); bPart('smoke', _bp, _bv.set(_bp.x - cx, 0, _bp.z - cz).normalize().multiplyScalar(2 + Math.random() * 3), 5 + Math.random() * 3, 2, 7, col, .5); }
+      else { const a = Math.random() * 6.283, r = Math.max(w2, d2) * (.7 + Math.random() * .4);
+        _bp.set(cx + Math.cos(a) * r, 1.5 + Math.random() * 3, cz + Math.sin(a) * r); bPart('dust', _bp, _bv.set(Math.cos(a), .04 + Math.random() * .1, Math.sin(a)).multiplyScalar(12 + Math.random() * 14), 9 + Math.random() * 5, 5, 16 + Math.random() * 8, col, .72);
+        if (Math.random() < .45) bPart('smoke', _bp.set(cx + (Math.random() - .5) * w2 * 2, T.h * (1 - f) * .9 + 4, cz + (Math.random() - .5) * d2 * 2), _bv.set((Math.random() - .5) * 3, 5 + Math.random() * 7, (Math.random() - .5) * 3), 10 + Math.random() * 5, 8, 22, col, .6);
+        if (s < 6.5 && Math.random() < .55) bPart('smoke', _bp.set(cx + (Math.random() - .5) * w2 * 2.2, 2 + Math.random() * Math.min(18, T.h * .3), cz + (Math.random() - .5) * d2 * 2.2), _bv.set((Math.random() - .5) * 4, 2 + Math.random() * 3, (Math.random() - .5) * 4), 9 + Math.random() * 4, 12, 26, col, .85); } } }   // the cloud it sinks into
+  if (s > .8 && s < 6 && Math.random() < dt * 5) { const side = Math.random() * 4 | 0, u = Math.random() * 2 - 1, y = Math.max(6, T.h * (1 - f) * (.3 + Math.random() * .6));   // chunks off the facade
+    spawnDebris(_bp.set(side < 2 ? cx + (side ? w2 + .5 : -w2 - .5) : cx + u * w2, y, side < 2 ? cz + u * d2 : cz + (side === 2 ? d2 + .5 : -d2 - .5)), 2, _bv.set(side < 2 ? (side ? 1 : -1) : 0, 0, side < 2 ? 0 : (side === 2 ? 1 : -1)), .5, .9); }
+  }
+  // the storm reaches you: a wall moving out at ~15 m/s; thick for ten seconds, then thinning
+  const front = 8 + 15 * Math.max(0, s - .9), inside = Math.hypot(cx - me.x, cz - me.z) < Math.min(front, 115) ? 1 : 0;
+  const want = inside * (s < 11 ? 1 : Math.max(0, 1 - (s - 11) / 9)) * clamp(1.25 - Math.hypot(cx - me.x, cz - me.z) / 140, .35, 1);
+  if (want > dustK) { if (dustK < .2 && want > .5 && AC) { tone(2900, 3.2, .028, 'sine'); stun(.35); } dustK = Math.min(want, dustK + dt * 1.6); } else dustK = Math.max(want, dustK - dt * .22);
+  if (inside && Math.random() < dt * 6 * qf) { const a = Math.random() * 6.283, r = 4 + Math.random() * 10; bPart('dust', _bp.set(me.x + Math.cos(a) * r, me.y + Math.random() * 3, me.z + Math.sin(a) * r), _bv.set((Math.random() - .5) * 4, .3, (Math.random() - .5) * 4), 4 + Math.random() * 3, 4, 9, [.42, .38, .31], .5); }
+  // under it: crushed. Near it: the ground shakes
+  if (s > .8 && s < 6.2) { if (me.alive && playing && Math.abs(me.x - cx) < w2 + 5 && Math.abs(me.z - cz) < d2 + 5 && t > (cl.hurtT || 0)) { cl.hurtT = t + 250; hurt(16, null, '무너지는 건물에 깔렸다'); }
+    me.shake = Math.max(me.shake, clamp(3.6 - d0 / 32, 0, 3.6)); }
+  if (!cl.done && s >= 7) { if (px) px.visible = false; W.towerRubble(cl.id, 1); cl.done = true; }
+}
+// what the dust does to you: the street fogs over brown, the light goes flat, sound goes dull
+function dustUpdate(dt) {
+  if (dustK < .002 && !dustWas) return;
+  const L = TOD === 'day' ? DAYL : NIGHTL, k = dustK, dc = TOD === 'day' ? [.5, .44, .36] : [.12, .1, .085];
+  scene.fog.color.setRGB(L.fog[0] + (dc[0] - L.fog[0]) * k, L.fog[1] + (dc[1] - L.fog[1]) * k, L.fog[2] + (dc[2] - L.fog[2]) * k); scene.fog.density = L.fog[3] + (.085 - L.fog[3]) * k ** 1.2;
+  dustEl.style.background = TOD === 'day' ? 'radial-gradient(ellipse at 50% 55%, rgba(150,132,108,.55), rgba(105,92,74,.92))' : 'radial-gradient(ellipse at 50% 55%, rgba(48,41,33,.55), rgba(24,20,16,.94))';
+  dustEl.style.opacity = String(Math.min(.9, k * .95));
+  if (AC && muff && (k > .01 || dustWas)) muff.frequency.setTargetAtTime(k > .01 ? 20000 * Math.pow(420 / 20000, Math.min(1, k * 1.1)) : 20000, AC.currentTime, .2);
+  dustWas = k >= .002; if (!dustWas) { scene.fog.color.setRGB(L.fog[0], L.fog[1], L.fog[2]); scene.fog.density = L.fog[3]; dustEl.style.opacity = '0'; }
+}
 // a missile's mark on the street without the blast: what a late joiner, or someone in their first minute, finds already done
 function quietHit(P) { const Y = P.y || 0;
   if (W.breakPieces) { W.breakPieces(new THREE.Vector3(P.x, Y + 1, P.z), 6.5); if (Y > 1) W.breakPieces(new THREE.Vector3(P.x, Y - 3.2, P.z), 4.2); }
   if (Y < 1 && world.war && world.war.scorch) world.war.scorch(P.x, .016, P.z, 4.5); }
 function raidUpdate(t, dt) {
   const wall = wallNow(), c = Math.floor((wall - RAID.offset + RAID.warn + 2000) / RAID.every), T = c * RAID.every + RAID.offset, rel = (wall - T) / 1000;
+  if (raid.c !== c && raid.plan && raid.plan.collapse && raid.plan.collapse.on) towerBack(raid.plan.collapse);
   if (raid.c !== c && raid.c !== null && W.restorePieces && W.restorePieces()) feed('건물 잔해가 치워졌어요', 'k');
   if (raid.c !== c) { raid = { c, plan: raidPlan(c), done: new Set(), fired: new Set(), hunts: [], hm: { c, h: [] }, lx: me.x, lz: me.z, vx: 0, vz: 0, quiet: !playing || now() - (me.joinT || 0) < 60000 };
+    if (raid.plan.collapse && !raid.quiet && W.towerProxy) { const id = raid.plan.collapse.id; setTimeout(() => W.towerProxy(id), 400); }   // build the falling copy now, while the siren runs, not when it falls
     // joining after this run's missiles already landed: their damage to the buildings and the craters are put in quietly, so everyone sees the same street
     raid.plan.targets.forEach((tg, i) => { if (tg.hit < rel - .3) { raid.fired.add(i); raid.done.add(i); quietHit(tg.P); } }); }
   // where am I heading? hunter missiles aim where you will be, not where you are
@@ -1503,7 +1580,8 @@ function raidUpdate(t, dt) {
     if (Math.random() < .6) burst(tmp.copy(pos), 1, k < .2 ? 0xffb060 : 0xb5afa6, .3, 1.1, 1.8);
     if (k >= 1) { raid.done.add(ms.i); scene.remove(ms.m); missiles.splice(i, 1); raidBoom(ms.b); }
   }
-  if (!raid.quiet) for (let i = 0; i < pl.targets.length; i++) if (!raid.done.has(i) && rel > pl.targets[i].hit + .3 && rel < 14) { raid.done.add(i); raidBoom(pl.targets[i].P); }   // a frame lost the missile: the blast still lands
+  if (!raid.quiet) for (let i = 0; i < pl.targets.length; i++) if (!raid.done.has(i) && rel > pl.targets[i].hit + .3 && rel < 14) { raid.done.add(i); raidBoom(pl.targets[i].P); }
+  if (pl.collapse) collapseUpdate(pl.collapse, rel, dt, t);   // a frame lost the missile: the blast still lands
   for (const h of raid.hunts) if (!raid.done.has(h.key) && rel > h.hit + .3 && rel < h.hit + 3) { raid.done.add(h.key); raidBoom(h.P); }
 }
 
@@ -2077,7 +2155,7 @@ function frame() {
   vmRoot.position.copy(cam.position); vmRoot.quaternion.copy(cam.quaternion);
   if (vmRoot.visible) { const fp = WEAPONS[me.w].fp; fpBody.position.set(fp[0], fp[1], fp[2]); fpBody.rotation.y = fp[3]; vmRoot.updateMatrixWorld(true); vmCam.position.copy(cam.position); vmCam.quaternion.copy(cam.quaternion); fpBody.userData.update(dt, gun, cam.quaternion, fpArgs); }
   sky.position.copy(cam.position);
-  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); dropUpdate(t); healsUpdate(t); flameUpdate(dt); boomFxUpdate(dt); pingsUpdate(); flares(t, dt); debrisUpdate(dt); avatarLOD(t);
+  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); dropUpdate(t); healsUpdate(t); flameUpdate(dt); boomFxUpdate(dt); dustUpdate(dt); pingsUpdate(); flares(t, dt); debrisUpdate(dt); avatarLOD(t);
   world.update(t / 1000, dt, cam.position);
   const ts = 120 / Q.sh, sx = Math.round(cam.position.x / ts) * ts, sz = Math.round(cam.position.z / ts) * ts;
   sun.target.position.set(sx, cam.position.y, sz); sun.position.set(sx + sunDir.x * 450, cam.position.y + sunDir.y * 450, sz + sunDir.z * 450);
@@ -2193,7 +2271,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12112257').then(m => {
+import('./net.js?v=12112313').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
