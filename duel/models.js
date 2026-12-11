@@ -179,22 +179,50 @@ function specialParts() {
 let KN = null;
 function knifeParts() {
   if (KN) return KN;
-  // blade: a flat clip-point profile extruded thin, laid along the grip axis so it comes out of the top of the fist
-  const sh = new THREE.Shape(); sh.moveTo(0, -.011); sh.lineTo(.13, -.011); sh.quadraticCurveTo(.165, -.006, .178, .006); sh.lineTo(.14, .013); sh.lineTo(0, .013); sh.lineTo(0, -.011);
-  const blade = new THREE.ExtrudeGeometry(sh, { depth: .004, bevelEnabled: true, bevelThickness: .0015, bevelSize: .0015, bevelSegments: 1 }); blade.translate(0, 0, -.002);
+  // built in knife space (x: along the blade from the guard, y: across it, spine up, z: thickness), then laid along the grip axis so
+  // the blade comes out of the top of the fist. A clip-point fighting knife: black-coated blade with a bright ground edge and a fuller,
+  // an oval steel guard, a stacked-leather grip with ridges, a steel pommel
   const ax = new THREE.Vector3(0, .085, -.045).normalize(), side = new THREE.Vector3(0, .045, .085).normalize(), top = new THREE.Vector3(0, .004, .043);
-  const M = new THREE.Matrix4().makeBasis(ax, side, new THREE.Vector3(1, 0, 0)).setPosition(top); blade.applyMatrix4(M);
-  const handle = new THREE.CylinderGeometry(.013, .015, .105, 10); handle.applyMatrix4(new THREE.Matrix4().makeBasis(side, ax, new THREE.Vector3(1, 0, 0)).setPosition(new THREE.Vector3(0, -.044, .067)));
-  const guard = new THREE.BoxGeometry(.028, .008, .05); guard.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), ax, side).setPosition(top));
-  const body = new THREE.SphereGeometry(.033, 14, 10); body.scale(1, 1.28, 1); body.translate(0, -.03, .066);
-  const fuse = new THREE.CylinderGeometry(.012, .014, .028, 10); fuse.translate(0, .022, .066);
-  const lever = new THREE.BoxGeometry(.012, .07, .006); lever.rotateX(-.25); lever.translate(0, -.006, .036);
-  const ring = new THREE.TorusGeometry(.012, .0022, 6, 14); ring.rotateY(Math.PI / 2); ring.translate(.018, .03, .066);
-  KN = { blade, handle, guard, body, fuse, lever, ring,
-    steel: new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: .95, roughness: .22 }), grip: new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: .8 }),
-    olive: new THREE.MeshStandardMaterial({ color: 0x4d5636, roughness: .55, metalness: .1 }), metal: new THREE.MeshStandardMaterial({ color: 0x8d8c84, metalness: .8, roughness: .35 }) };
+  const toGrip = new THREE.Matrix4().makeBasis(ax, side, new THREE.Vector3(1, 0, 0)).setPosition(top);
+  const sh = new THREE.Shape();
+  sh.moveTo(0, -.0115); sh.lineTo(.1, -.013); sh.quadraticCurveTo(.168, -.0125, .186, .0045);   // straight edge, then the belly sweeping up to the point
+  sh.quadraticCurveTo(.168, .0085, .146, .0118); sh.lineTo(.028, .0138); sh.lineTo(0, .0138); sh.lineTo(0, -.0115);   // the clip, the spine, the ricasso
+  const blade = new THREE.ExtrudeGeometry(sh, { depth: .0016, bevelEnabled: true, bevelThickness: .0016, bevelSize: .0042, bevelSegments: 2, curveSegments: 14 }); blade.translate(0, 0, -.0008);
+  const fs = new THREE.Shape(); fs.moveTo(.022, .0058); fs.lineTo(.112, .0058); fs.quadraticCurveTo(.12, .0078, .112, .0098); fs.lineTo(.022, .0098); fs.quadraticCurveTo(.016, .0078, .022, .0058);
+  const fuller = [-1, 1].map(sd => { const g = new THREE.ShapeGeometry(fs, 6); if (sd < 0) { g.index.array.reverse(); const N = g.attributes.normal; for (let i = 0; i < N.count; i++) N.setZ(i, -1); } g.translate(0, 0, sd * .00252); return g; });
+  const guard = new THREE.CylinderGeometry(.0105, .0105, .0055, 20); guard.scale(1, 1, 1); guard.rotateZ(Math.PI / 2); guard.scale(1, 2.45, 1.05); guard.translate(-.003, .001, 0);
+  const lathe = (pts, seg = 16) => { const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg); g.rotateZ(-Math.PI / 2); return g; };
+  // stacked leather washers: a ridge every 8 mm, the grip swelling a little in the middle
+  const gp = [[.0001, -.0075], [.0118, -.0075]]; for (let k = 0; k <= 12; k++) { const y = -.009 - k * .0078, sw = 1 + .1 * Math.sin(k / 12 * Math.PI); gp.push([.0124 * sw, y], [.0131 * sw, y - .0022], [.0131 * sw, y - .0052], [.0124 * sw, y - .0074]); } gp.push([.0118, -.1135], [.0001, -.1135]);
+  const handle = lathe(gp, 18); handle.scale(1, 1.13, .9);
+  const spacer = lathe([[.0001, -.0055], [.0112, -.0055], [.0114, -.009], [.0001, -.009]], 16); spacer.scale(1, 1.12, .9);
+  const pommel = lathe([[.0001, -.113], [.0122, -.113], [.0128, -.118], [.0122, -.124], [.0085, -.1285], [.0001, -.1295]], 16); pommel.scale(1, 1.12, .92);
+  for (const g of [blade, ...fuller, guard, handle, spacer, pommel]) g.applyMatrix4(toGrip);
+  // grenade: an M67-style frag. Body, fuse well and cap, the curved spoon along the side, the pull ring and its pin
+  const body = new THREE.SphereGeometry(.033, 20, 14); body.scale(1, 1.22, 1); body.translate(0, -.03, .066);
+  const neck = new THREE.CylinderGeometry(.011, .014, .012, 14); neck.translate(0, .009, .066);
+  const fuse = new THREE.CylinderGeometry(.0105, .0115, .016, 14); fuse.translate(0, .021, .066);
+  const sp = new THREE.Shape(); sp.moveTo(-.006, 0); sp.lineTo(.006, 0); sp.lineTo(.0055, .07); sp.lineTo(-.0055, .07); sp.lineTo(-.006, 0);
+  const lever = new THREE.ExtrudeGeometry(sp, { depth: .0018, bevelEnabled: false }); lever.rotateX(-Math.PI / 2 - .12); lever.translate(0, .026, .056);
+  { const P = lever.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i), k = (y - .026) / -.07; P.setZ(i, P.getZ(i) - .012 * Math.sin(Math.min(1, Math.max(0, k)) * Math.PI) - .006 * k); } lever.computeVertexNormals(); }
+  const ring = new THREE.TorusGeometry(.0115, .0016, 6, 18); ring.rotateY(Math.PI / 2); ring.translate(.019, .03, .066);
+  const pin = new THREE.CylinderGeometry(.0011, .0011, .03, 6); pin.rotateZ(Math.PI / 2); pin.translate(.006, .022, .066);
+  const thrown = mergeQuick([body.clone(), neck.clone(), fuse.clone()]);
+  KN = { blade, fuller, guard, handle, spacer, pommel, body, neck, fuse, lever, ring, pin, thrown,
+    coat: new THREE.MeshStandardMaterial({ color: 0x2a2c2f, metalness: .55, roughness: .42 }), edge: new THREE.MeshStandardMaterial({ color: 0xd6dadd, metalness: 1, roughness: .16 }),
+    dark: new THREE.MeshStandardMaterial({ color: 0x151617, metalness: .5, roughness: .55 }), steel: new THREE.MeshStandardMaterial({ color: 0x8a8c8f, metalness: .9, roughness: .3 }),
+    grip: new THREE.MeshStandardMaterial({ color: 0x5c3d25, roughness: .78, metalness: 0 }),
+    olive: new THREE.MeshStandardMaterial({ color: 0x4b5435, roughness: .62, metalness: .08 }), metal: new THREE.MeshStandardMaterial({ color: 0x8d8c84, metalness: .8, roughness: .35 }) };
   return KN;
 }
+// a few small geometries with the same attributes as one (position, normal, uv)
+function mergeQuick(list) {
+  const geos = list.map(g => g.index ? g.toNonIndexed() : g); let n = 0; for (const g of geos) n += g.attributes.position.count;
+  const out = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv']) { const sz = geos[0].attributes[k].itemSize, arr = new Float32Array(n * sz); let o = 0; for (const g of geos) { arr.set(g.attributes[k].array, o); o += g.attributes[k].array.length; } out.setAttribute(k, new THREE.BufferAttribute(arr, sz)); }
+  return out;
+}
+export function nadeThrownGeo() { return knifeParts().thrown; }
+export function nadeMats() { const K = knifeParts(); return { olive: K.olive, metal: K.metal }; }
 // lo: the lighter copy of the rifle / pistol (about a fifth of the triangles), for guns in other players' hands
 export function makeWeapon(i, A, shadow = true, lo = false) {
   const W = WEAPONS[i], G = A.guns, g = new THREE.Group(), GS = lo && G.geoLo ? G.geoLo : G.geo;
@@ -202,8 +230,8 @@ export function makeWeapon(i, A, shadow = true, lo = false) {
   let mover;
   const addG = (geo, mat) => { const o = new THREE.Mesh(geo, mat); o.castShadow = shadow; g.add(o); return o; };
   if (W.id === 'rifle') { add('body', G.rifle); mover = add('bolt', G.rifle); add('scope', G.acc); add('glass', G.glass); }
-  else if (W.id === 'knife') { const K = knifeParts(); addG(K.blade, K.steel); addG(K.handle, K.grip); addG(K.guard, K.metal); mover = new THREE.Object3D(); g.add(mover); }
-  else if (W.id === 'nade') { const K = knifeParts(); addG(K.body, K.olive); addG(K.fuse, K.metal); addG(K.lever, K.metal); addG(K.ring, K.metal); mover = new THREE.Object3D(); g.add(mover); }
+  else if (W.id === 'knife') { const K = knifeParts(); addG(K.blade, [K.coat, K.edge]); for (const f of K.fuller) addG(f, K.dark); addG(K.guard, K.steel); addG(K.spacer, K.steel); addG(K.handle, K.grip); addG(K.pommel, K.steel); mover = new THREE.Object3D(); g.add(mover); }
+  else if (W.id === 'nade') { const K = knifeParts(); addG(K.body, K.olive); addG(K.neck, K.olive); addG(K.fuse, K.metal); addG(K.lever, K.metal); mover = new THREE.Group(); g.add(mover); const r = new THREE.Mesh(K.ring, K.metal), p = new THREE.Mesh(K.pin, K.metal); mover.add(r, p); mover.userData.ring = true; }   // mover: the ring and pin, pulled away when the pin comes out
   else if (W.id === 'minigun' || W.id === 'flame') {
     const S = specialParts(), set = W.id === 'minigun' ? S.mg : S.ft;
     for (const [k, list] of Object.entries(set)) if (k !== 'spin') for (const geo of list) addG(geo, S.mats[k]);

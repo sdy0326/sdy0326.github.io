@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=12112158';
-import { buildWar } from './war.js?v=12112158';
+import { wbox, wcyl, tex } from './models.js?v=12112246';
+import { buildWar } from './war.js?v=12112246';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
@@ -441,13 +441,35 @@ export function buildWorld(scene, M, A, noise) {
       const sideDoor = [openSide(0), openSide(1)];
       // stairs: lane A (v 0.3-2.0) and lane B (v 2.2-3.9) along one side near the back; they switch back floor by floor
       const us = D - T - .5, run = 7.2, laneA = [T, T + 1.7], laneB = [T + 1.9, T + 3.6], hole = [us - run - .3, us + .2];
+      // the facade's detail, outside each wall (out: which way is the street): a concrete sill and lintel at every window, a dark frame
+      // inside the opening, a band at every floor, a dark plinth along the foot and a cornice on the parapet. Not solid; they break with the wall
+      const C = MT.conc, DK = MT.dark;
+      const trimBox = (along, at, out, a0, a1, d0, d1, y0, y1, m) => {   // a0..a1 along the wall; d0..d1 measured outward from its outer face
+        const f0 = out < 0 ? at : at + T, u0 = f0 + out * d0, u1 = f0 + out * d1;
+        if (along === 'v') blk(Math.min(u0, u1), Math.max(u0, u1), a0, a1, y0, y1, m, false, 2); else blk(a0, a1, Math.min(u0, u1), Math.max(u0, u1), y0, y1, m, false, 2); };
+      const trim = (along, at, out, len, fy, ops, f) => {
+        if (f > 0) trimBox(along, at, out, -.12, len + .12, -.02, .1, fy - .12, fy + .16, C);   // floor band
+        else trimBox(along, at, out, -.06, len + .06, -.02, .06, 0, .55, DK);                   // plinth
+        for (const [o0, o1, lo, hi] of ops) {
+          if (lo > .5) { trimBox(along, at, out, o0 - .12, o1 + .12, -.03, .13, fy + lo - .09, fy + lo, C);   // sill
+            trimBox(along, at, out, o0 + .02, o1 - .02, -T + .04, -.02, fy + lo, fy + lo + .05, DK); }       // frame bottom
+          trimBox(along, at, out, o0 - .06, o1 + .06, -.02, .06, fy + hi, fy + hi + .16, C);                // lintel
+          trimBox(along, at, out, o0, o0 + .06, -.16, -.04, fy + lo, fy + hi, DK); trimBox(along, at, out, o1 - .06, o1, -.16, -.04, fy + lo, fy + hi, DK);   // frame sides
+          trimBox(along, at, out, o0, o1, -.16, -.04, fy + hi - .06, fy + hi, DK);                          // frame head
+        }
+      };
       for (let f = 0; f < NF; f++) {
-        const fy = f * FH;
-        wall('v', 0, Wd, fy, FH, winOps(Wd, f === 0 ? [Wd * .25, Wd * .75] : []), F);                                   // street front: two doors below
-        if (DF > D + .5) wall('v', D - T, Wd, fy, FH, [], F); else wall('v', D - T, Wd, fy, FH, winOps(Wd, f === 0 ? [Wd * .5] : []), F);   // back: a door to the alley
-        wall('u', 0, D, fy, FH, winOps(D, f === 0 && sideDoor[0] ? [D * .35] : [], [hole[0] - .3, D]), F);              // side with the stairs: no windows on the stairwell
-        wall('u', Wd - T, D, fy, FH, winOps(D, f === 0 && sideDoor[1] ? [D * .35] : []), F);
+        const fy = f * FH, oF = winOps(Wd, f === 0 ? [Wd * .25, Wd * .75] : []), oB = DF > D + .5 ? [] : winOps(Wd, f === 0 ? [Wd * .5] : []),
+          o0 = winOps(D, f === 0 && sideDoor[0] ? [D * .35] : [], [hole[0] - .3, D]), o1 = winOps(D, f === 0 && sideDoor[1] ? [D * .35] : []);
+        wall('v', 0, Wd, fy, FH, oF, F);                  // street front: two doors below
+        wall('v', D - T, Wd, fy, FH, oB, F);              // back: a door to the alley (none on a deep lot: the solid block is behind)
+        wall('u', 0, D, fy, FH, o0, F);                   // side with the stairs: no windows on the stairwell
+        wall('u', Wd - T, D, fy, FH, o1, F);
+        trim('v', 0, -1, Wd, fy, oF, f); if (!(DF > D + .5)) trim('v', D - T, 1, Wd, fy, oB, f);
+        trim('u', 0, -1, D, fy, o0, f); trim('u', Wd - T, 1, D, fy, o1, f);
       }
+      for (const [along, at, out, len] of [['v', 0, -1, Wd], ['v', D - T, 1, Wd], ['u', 0, -1, D], ['u', Wd - T, 1, D]]) {   // cornice on the parapet
+        if (along === 'v' && at > 0 && DF > D + .5) continue; trimBox(along, at, out, -.2, len + .2, -.05, .22, RY + 1.05, RY + 1.22, C); trimBox(along, at, out, -.1, len + .1, -.02, .1, RY - .05, RY + .12, C); }
       for (const [along, at, len] of [['v', 0, Wd], ['v', D - T, Wd], ['u', 0, D], ['u', Wd - T, D]]) wall(along, at, len, RY, 1.05, [], F);   // roof parapet
       if (DF > D + .5) blk(D, DF, 0, Wd, 0, RY + .6, F, true, 2.6);   // the out-of-reach back of a deep lot stays a solid block
       const flight = (lane, fy, up) => { for (let i = 0; i < 12; i++) { const ua = up ? us - (i + 1) * .6 : us - run + i * .6, ub = ua + .6; blk(ua, ub, lane[0], lane[1], fy, fy + .3 * (i + 1), M.plaster2, true, 2.6); } };
@@ -694,6 +716,7 @@ export function buildWorld(scene, M, A, noise) {
         o.geometry = sub; o.matrixWorld.identity(); }); }
     // the walk-in buildings replace the Blender ones on their lots: drop those walls, windows, balconies and signs
     const OPEN = SP.open || [];
+    const _oa = new V3(), _ob = new V3(), _oc = new V3(), _od = new V3(), _on = new V3();
     const inLot = (x, z, px, pz) => OPEN.some(r => x > r[0] - px && x < r[2] + px && z > r[1] - pz && z < r[3] + pz);
     if (OPEN.length) {
       const drop = [];
@@ -705,7 +728,13 @@ export function buildWorld(scene, M, A, noise) {
         // a building or street mesh: keep the triangles outside the lot (sidewalk, curb), drop what stands in front of the facade
         const ng = g.index ? g.toNonIndexed() : g.clone(); ng.applyMatrix4(o.matrixWorld); const Pp = ng.attributes.position, keep = [];
         for (let t = 0; t + 2 < Pp.count; t += 3) { const x = (Pp.getX(t) + Pp.getX(t + 1) + Pp.getX(t + 2)) / 3, y = (Pp.getY(t) + Pp.getY(t + 1) + Pp.getY(t + 2)) / 3, z = (Pp.getZ(t) + Pp.getZ(t + 1) + Pp.getZ(t + 2)) / 3;
-          if (inLot(x, z, .05, .05) || (y > .3 && inLot(x, z, 1.6, .05))) continue; keep.push(t); }
+          if (inLot(x, z, -.2, -.2)) continue;   // well inside the lot: the old building
+          if (inLot(x, z, .05, .05)) {   // on the lot's edge: the old building's outer wall goes, but a neighbour's wall on the same line
+            // faces the lot and stays (a taller tower next door would otherwise stand open above the walk-in roof)
+            _oa.fromBufferAttribute(Pp, t); _ob.fromBufferAttribute(Pp, t + 1); _oc.fromBufferAttribute(Pp, t + 2); _on.subVectors(_ob, _oa).cross(_od.subVectors(_oc, _oa));
+            const r = OPEN.find(r => x > r[0] - .05 && x < r[2] + .05 && z > r[1] - .05 && z < r[3] + .05);
+            if (_on.x * (x - (r[0] + r[2]) / 2) + _on.z * (z - (r[1] + r[3]) / 2) >= 0 || Math.abs(_on.y) > Math.hypot(_on.x, _on.z)) continue; keep.push(t); continue; }
+          if (y > .3 && inLot(x, z, 1.6, .05)) continue; keep.push(t); }
         if (keep.length * 3 === Pp.count) return;
         const sub = new THREE.BufferGeometry(); for (const [n, A] of Object.entries(ng.attributes)) { const arr = new Float32Array(keep.length * 3 * A.itemSize); keep.forEach((t, j) => { for (let v = 0; v < 3; v++) for (let q = 0; q < A.itemSize; q++) arr[(j * 3 + v) * A.itemSize + q] = A.array[(t + v) * A.itemSize + q]; }); sub.setAttribute(n, new THREE.BufferAttribute(arr, A.itemSize)); }
         o.geometry = sub; o.matrixWorld.identity();
