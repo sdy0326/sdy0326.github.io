@@ -353,7 +353,9 @@ export function makeSoldier(color, A) {
     const W = gn.userData.W, gpos = _gp.clone().sub(new THREE.Vector3().fromArray(W.hr.p)), hi = _hq.clone().invert();
     return { q: hi.clone(), p: gpos.sub(_gp).applyQuaternion(hi) };
   });
-  let cur = 0, ph = Math.random(), pph = 0, it = Math.random() * 3, airT = 0, wAim = 1, wRel = 0, wHit = 0;
+  P.begin(); P.add('idle', 0, 1); P.end(); g.updateMatrixWorld(true); const hipY = hips.getWorldPosition(new THREE.Vector3()).y;   // hips above the feet, standing
+  let cur = 0, ph = Math.random(), pph = 0, it = Math.random() * 3, airT = 0, wAim = 1, wRel = 0, wHit = 0, wSeat = 0;
+  const _wl = new THREE.Vector3(), _wr = new THREE.Vector3(), _wf = new THREE.Vector3(), _wn = new THREE.Vector3(), _wp = new THREE.Vector3();
   const ws = [1, 0, 0], tw = new Float32Array(4), hb = [...Array(11)].map(() => [0, 0, 0, 0, 0]);
   const setWeapon = i => { i = Math.max(0, Math.min(WEAPONS.length - 1, i | 0)); if (i !== cur) { guns[cur].visible = false; cur = i; guns[cur].visible = true; } };
   const sets = [{ idle: 'idle', tiers: ['w_', 'r_', 's_'] }, { idle: 'ci', tiers: ['c_'] }];
@@ -402,6 +404,23 @@ export function makeSoldier(color, A) {
       for (const b of spine) rotWorld(b, _q.setFromAxisAngle(_t, -.22 * v));
       legs.forEach(([up, low], i) => { rotWorld(up, _q.setFromAxisAngle(_t, (1.25 + i * .25) * v)); rotWorld(low, _q.setFromAxisAngle(_t, -(1.5 + i * .3) * v)); });
       rotWorld(arms[0][0], _q.setFromAxisAngle(_t, .9 * v)); rotWorld(arms[0][1], _q.setFromAxisAngle(_t, .3 * v)); }
+    // seated in a car (s.seat 1 = driving, 2 = riding along): thighs level, shins down, back against the seat;
+    // the driver's hands on the wheel and the gun put away, a passenger leans out of the window (s.lean: -1 left, 1 right) to shoot
+    wSeat += ((s.seat && !dead ? 1 : 0) - wSeat) * Math.min(1, dt * 8);
+    const seated = wSeat > .02 && !dead;
+    if (seated) { const v = wSeat; _t.copy(X).applyQuaternion(_qa); _wf.set(0, 0, -1).applyQuaternion(_qa);
+      for (const b of spine) rotWorld(b, _q.setFromAxisAngle(_t, (s.seat === 1 ? .06 : -.02) * v));
+      if (s.seat === 2 && s.lean) for (const b of spine) rotWorld(b, _q.setFromAxisAngle(_wf, -s.lean * .15 * v * wAim));
+      legs.forEach(([up, low, ft], i) => { rotWorld(up, _q.setFromAxisAngle(_t, 1.75 * v)); rotWorld(up, _q.setFromAxisAngle(_wf, (i ? -.05 : .05) * v)); rotWorld(low, _q.setFromAxisAngle(_t, -1.25 * v)); if (ft) rotWorld(ft, _q.setFromAxisAngle(_t, .2 * v)); });
+    }
+    const driving = seated && s.seat === 1 && wSeat > .5;
+    for (let i = 0; i < guns.length; i++) guns[i].visible = i === cur && !driving;
+    if (driving) {   // hands at a quarter to three on the wheel, in front of the chest
+      const w = s.wheel || [0, .23, -.42]; _wp.set(w[0], w[1], w[2]); g.localToWorld(_wp);
+      _wl.set(-.16, .02, 0).applyQuaternion(_qa).add(_wp); _wr.set(.16, .02, 0).applyQuaternion(_qa).add(_wp);
+      _wn.set(1, 0, .2).applyQuaternion(_qa); holdAt(B.L, false, _wl, _wf.set(0, .55, -1).applyQuaternion(_qa), _wn, 1.25, _pole.set(-.7, -1, .4).applyQuaternion(_qa));
+      _wn.set(-1, 0, .2).applyQuaternion(_qa); holdAt(B.R, true, _wr, _wf.set(0, .55, -1).applyQuaternion(_qa), _wn, 1.25, _pole.set(.7, -1, .4).applyQuaternion(_qa));
+    }
     // the gun: carried by the right hand as the clip moves it, or held on the line of sight while aiming
     const gun = guns[cur], u = gun.userData, off = offs[cur];
     B.R.hand.getWorldPosition(_gp); B.R.hand.getWorldQuaternion(_hq);
@@ -412,7 +431,7 @@ export function makeSoldier(color, A) {
       _gq.slerp(_gq2, wAim);
     }
     gun.position.copy(g.worldToLocal(_gp2)); gun.quaternion.copy(_qa).invert().multiply(_gq); gun.updateMatrixWorld(true);
-    if (!dead) {
+    if (!dead && !driving) {
       hold(B.R, true, gun, _pole.set(.5, -1, .25).applyQuaternion(_qa));
       if ((u.hl || u.hl3) && wRel < .5 && wHit < .5) hold(B.L, false, gun, _pole.set(-.6, -1, .1).applyQuaternion(_qa), true);
     }
@@ -425,7 +444,7 @@ export function makeSoldier(color, A) {
     set(4, legs[0][0], legs[0][1], .11, 0); set(5, legs[1][0], legs[1][1], .11, 0); set(6, legs[0][1], legs[0][2], .09, 0); set(7, legs[1][1], legs[1][2], .09, 0);
     set(8, arms[0][0], arms[0][1], .07, 0); set(9, arms[1][0], arms[1][1], .07, 0); set(10, chest, head, .12, 0);
   }
-  g.userData = { setTeam, setWeapon, update, gun: () => guns[cur], hb, chest, head };
+  g.userData = { setTeam, setWeapon, update, gun: () => guns[cur], hb, chest, head, hipY };
   return g;
 }
 let _cloth = null;

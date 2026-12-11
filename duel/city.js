@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=12112012';
-import { buildWar } from './war.js?v=12112012';
+import { wbox, wcyl, tex } from './models.js?v=12112046';
+import { buildWar } from './war.js?v=12112046';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
@@ -110,6 +110,27 @@ export function buildWorld(scene, M, A, noise) {
     it.repeat.set(1 / 3, 1 / 2.86); it.offset.set(0, -.32 / 2.86);
     MT.shop = new THREE.MeshStandardMaterial({ map: it, emissiveMap: it, emissive: 0xffffff, emissiveIntensity: .6, color: 0x8a847c, roughness: .08, metalness: .35, envMapIntensity: .8 });
   }
+  /* a city at war: most shopfronts are shut. Each 3 m pane picks, from its place on the street, a rolled-down shutter (some half open),
+     boarded-up planks (a few missing), a dark looted interior, or now and then a shop that still has its lights on */
+  MT.shop.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vShopW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 sw = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nsw = instanceMatrix * sw;\n#endif\nvShopW = (modelMatrix * sw).xyz; }');
+    sh.fragmentShader = 'varying vec3 vShopW;\nfloat shH(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+{ float along = (vShopW.x + vShopW.z) / 3.0, cell = floor(along + .001), u = fract(along), py = clamp((vShopW.y - .3) / 2.9, 0., 1.);
+  vec2 id = vec2(cell, floor(vShopW.x * .013) * 7. + floor(vShopW.z * .013)); float v = shH(id), v2 = shH(id + 17.3);
+  if (v < .4 && !(v2 < .3 && py < .42)) {   // roller shutter
+    float rib = .78 + .22 * step(.45, fract(py * 34.)), rust = smoothstep(.55, 1., shH(vec2(floor(u * 18.), cell)) * (1. - py * .6));
+    vec3 c = mix(vec3(.30, .31, .32), vec3(.34, .2, .12), rust * .8) * rib * (.75 + .25 * py); if (py < .035) c *= .45;
+    diffuseColor.rgb = c; roughnessFactor = .75; metalnessFactor = .55; totalEmissiveRadiance *= 0.;
+  } else if (v < .64) {   // boarded up
+    float pk = floor(py * 6.5), f = fract(py * 6.5), miss = step(shH(vec2(pk, cell + 3.)), .14);
+    vec3 w = vec3(.36, .25, .15) * (.7 + .45 * shH(vec2(pk, cell))) * (.85 + .15 * sin(u * 40. + pk * 3.));
+    float gap = step(f, .07); diffuseColor.rgb = mix(w * (1. - gap * .75), diffuseColor.rgb * .12, miss); roughnessFactor = mix(.9, .3, miss); metalnessFactor = 0.; totalEmissiveRadiance *= miss * .03;
+  } else if (v < .88 || (v2 < .3 && py < .42)) {   // dark, looted
+    diffuseColor.rgb *= .22; totalEmissiveRadiance *= .04; roughnessFactor = max(roughnessFactor, .15);
+  } else totalEmissiveRadiance *= .65;   // still lit
+}`);
+  };
+  MT.shop.customProgramCacheKey = () => 'shopwar';
   const sv = signAtlas(true), sh = signAtlas(false);
   MT.signV = new THREE.MeshStandardMaterial({ map: sv, emissiveMap: sv, emissive: 0xffffff, emissiveIntensity: .55, roughness: .6 });
   MT.signH = new THREE.MeshStandardMaterial({ map: sh, emissiveMap: sh, emissive: 0xffffff, emissiveIntensity: .5, roughness: .6 });
@@ -600,7 +621,7 @@ export function buildWorld(scene, M, A, noise) {
     const cabin = (() => { const g = new THREE.Group(), add = (geo, m, x, y, z, rx = 0) => { const ms = new THREE.Mesh(geo, m); ms.position.set(x, y, z); ms.rotation.x = rx; ms.castShadow = false; ms.receiveShadow = true; g.add(ms); };
       for (const x of [-.4, .4]) { add(new THREE.BoxGeometry(.5, .14, .5), seatM, x, .52, -.02); add(new THREE.BoxGeometry(.5, .62, .12), seatM, x, .86, .27, -.15); add(new THREE.BoxGeometry(.26, .16, .1), seatM, x, 1.22, .33, -.15); }
       add(new THREE.BoxGeometry(1.45, .14, .5), seatM, 0, .52, 1.0); add(new THREE.BoxGeometry(1.45, .56, .12), seatM, 0, .84, 1.3, -.12);
-      add(new THREE.BoxGeometry(1.6, .22, .42), dashM, 0, .86, -1.08); add(new THREE.TorusGeometry(.17, .025, 6, 16), dashM, .4, .98, -.78, -.5);
+      add(new THREE.BoxGeometry(1.6, .22, .42), dashM, 0, .86, -1.08); add(new THREE.TorusGeometry(.17, .025, 6, 16), dashM, .4, .95, -.5, -.45); add(new THREE.CylinderGeometry(.03, .04, .34, 6), dashM, .4, .86, -.68, -1.1);
       return g; })();
     for (const [o, i, kind] of carNodes) {
       o.removeFromParent(); o.traverse(c => { if (c.isMesh) { c.material = c.material && c.material.name === 'M_glass' ? carGlass : pickMat(c.material); c.castShadow = c.receiveShadow = true; if (c.material === carGlass) c.castShadow = false; } });

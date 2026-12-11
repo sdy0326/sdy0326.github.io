@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12112012';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112012';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12112046';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112046';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -298,6 +298,23 @@ function burst(p, n, color, speed, size, life) {
   }
 }
 function decal(p, n) { holeMark(p, n, .02, .5 + Math.random() * .3); }
+/* the streets have seen fighting: bursts of bullet holes on the walls along them, laid once from seeded rays (one instanced mesh) */
+(() => {
+  const N = 1100, im = new THREE.InstancedMesh(new THREE.PlaneGeometry(.16, .16), decalMat, N); im.count = 0; im.receiveShadow = true;
+  const o = new THREE.Object3D(), O2 = new THREE.Vector3(), D2 = new THREE.Vector3(), P2 = new THREE.Vector3(); let k = 0, seed = 7;
+  const rn = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let tries = 0; tries < 700 && k < N && W.spawns.length; tries++) {
+    const sp = W.spawns[(rn() * W.spawns.length) | 0]; O2.set(sp[0] + (rn() - .5) * 36, .5 + rn() * 2.6, sp[1] + (rn() - .5) * 36);
+    const a = rn() * 6.283; D2.set(Math.cos(a), (rn() - .5) * .12, Math.sin(a)).normalize();
+    const w = rayWorld(O2, D2, 28); if (!w.hit || !w.n || Math.abs(w.n.y) > .3 || w.m === 'glass' || (w.b && (w.b.car || w.b.t < 3))) continue;
+    const cx = O2.x + D2.x * w.t, cy = O2.y + D2.y * w.t, cz = O2.z + D2.z * w.t, n = 4 + (rn() * 16 | 0), spread = .25 + rn() * 1.1, tx = -w.n.z, tz = w.n.x;
+    for (let i = 0; i < n && k < N; i++) {
+      const sx = (rn() + rn() - 1) * spread, sy = (rn() + rn() - 1) * spread * .6; P2.set(cx + tx * sx, Math.max(.12, cy + sy), cz + tz * sx);
+      o.position.copy(P2).addScaledVector(w.n, .015); o.lookAt(P2.x + w.n.x, P2.y + w.n.y, P2.z + w.n.z); o.rotateZ(rn() * 6.28); o.scale.setScalar(.4 + rn() * .45); o.updateMatrix(); im.setMatrixAt(k++, o.matrix);
+    }
+  }
+  im.count = k; im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); scene.add(im);
+})();
 
 /* ---------- audio: recorded sounds, placed by distance and direction, delayed by the speed of sound ---------- */
 let AC = null, NB = null, master = null, muff = null, REV = null; const BUF = {};
@@ -553,13 +570,16 @@ function avatar(color) {
 function dropAvatar(av) { if (!av) return; scene.remove(av); av.userData.patch.dispose(); }
 // put a body where it is and pose it. o: x y z yaw pitch, vx vz (world m/s), st, air, sprint, rel, hitT, al, dk, dieT, glint, swim
 const _st = { vx: 0, vz: 0, st: 0, air: false, sprint: false, pitch: 0, rel: -1, hit: 9, dead: null, glint: 0, swim: false };
+/* sitting in a car: hips at the seat cushion, the driver's hands on the wheel (car space: right of centre, height, ahead of the hips) */
+const SEAT_HIP = .66, WHEEL = [.4, .95, .5], DRIVER = [.4, -.05];
+const driverPos = c => [c.x + Math.cos(c.yaw) * DRIVER[0] - Math.sin(c.yaw) * DRIVER[1], c.z - Math.sin(c.yaw) * DRIVER[0] - Math.cos(c.yaw) * DRIVER[1]];
 function drive(av, o, dt, t) {
   const u = av.userData, c = Math.cos(o.yaw), s = Math.sin(o.yaw);
-  av.position.set(o.x, o.y, o.z); av.rotation.set(0, o.yaw, 0);
+  av.position.set(o.x, o.seat && o.al ? SEAT_HIP - (u.hipY || .95) : o.y, o.z); av.rotation.set(0, o.yaw, 0);
   const dist = Math.hypot(o.x - cam.position.x, o.z - cam.position.z);
   u.tag.visible = o.al && (o.mate || dist < 18 || ((o.st || 0) === 0 && dist < 70)); u.tag.position.y = [2.2, 1.65, .9][o.st || 0];
   _st.vx = c * o.vx - s * o.vz; _st.vz = s * o.vx + c * o.vz; _st.st = o.st || 0; _st.air = !!o.air; _st.sprint = !!o.sprint; _st.pitch = o.pitch || 0; _st.rel = o.rel ?? -1;
-  _st.hit = (t - (o.hitT || -1e9)) / 1000; _st.dead = o.al ? null : { k: o.dk || 'd_f', t: (t - (o.dieT || 0)) / 1000 }; _st.glint = o.glint || 0; _st.swim = !!o.swim; _st.vault = o.vault || 0;
+  _st.hit = (t - (o.hitT || -1e9)) / 1000; _st.dead = o.al ? null : { k: o.dk || 'd_f', t: (t - (o.dieT || 0)) / 1000 }; _st.glint = o.glint || 0; _st.swim = !!o.swim; _st.vault = o.vault || 0; _st.seat = o.al ? o.seat || 0 : 0; _st.lean = o.lean || 0; _st.wheel = o.seat === 1 ? [0, WHEEL[1] - (SEAT_HIP - (u.hipY || .95)), -WHEEL[2]] : null;
   u.acc = (u.acc || 0) + dt; if (u.ph === undefined) u.ph = (Math.random() * 12) | 0;
   const behind = (o.x - cam.position.x) * -Math.sin(cam.rotation.y) + (o.z - cam.position.z) * -Math.cos(cam.rotation.y) < -3;
   const every = av === meAv || dist < 30 ? 1 : behind ? 4 : dist < 60 ? 2 : 3;
@@ -1772,13 +1792,13 @@ function frame() {
       if (remoteSample(r, tNow)) { if (Math.hypot(RS.x - r.x, RS.z - r.z) > 8) { r.x = RS.x; r.y = RS.y; r.z = RS.z; r.yaw = RS.yaw; }
         const k = Math.min(1, dt * 30); r.x += (RS.x - r.x) * k; r.y += (RS.y - r.y) * k; r.z += (RS.z - r.z) * k; let dy = RS.yaw - r.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); r.yaw += dy * k; }
       else { const k = Math.min(1, dt * 14); r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k; r.z += (r.tz - r.z) * k; let dy = r.tyaw - r.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); r.yaw += dy * k; }
-      if (r.q && num(r.q.ps, -1) >= 0 && W.cars[num(r.q.ps)] && !W.cars[num(r.q.ps)].dead) { const [sx, sz] = seatPos(W.cars[num(r.q.ps)], num(r.q.se), .68); r.x = sx; r.z = sz; r.y = .12; r.st = 1; }
+      if (r.q && num(r.q.ps, -1) >= 0 && W.cars[num(r.q.ps)] && !W.cars[num(r.q.ps)].dead) { const [sx, sz] = seatPos(W.cars[num(r.q.ps)], num(r.q.se), .42); r.x = sx; r.z = sz; r.y = .12; r.st = 0; r.seat = 2; r.lean = (SEATS[num(r.q.se)] || SEATS[0])[0] > 0 ? 1 : -1; } else r.seat = 0;
       const kv = Math.min(1, dt * 8); r.vx += ((r.x - ox) / dt - r.vx) * kv; r.vz += ((r.z - oz) / dt - r.vz) * kv; const spd = Math.hypot(r.vx, r.vz);
       // the opponent's scope throws a glint when it points at me
       r.glint = 0;
       if (r.al && r.ads && r.w === 0) { const cp = Math.cos(r.pitch); tmp.set(cam.position.x - r.x, cam.position.y - r.y - 1.4, cam.position.z - r.z); const dd = tmp.length(); tmp.divideScalar(dd || 1);
         const dot = -Math.sin(r.yaw) * cp * tmp.x + Math.sin(r.pitch) * tmp.y - Math.cos(r.yaw) * cp * tmp.z; r.glint = clamp((dot - .975) / .02, 0, 1) * clamp((dd - 15) / 30, 0, 1) * (.75 + .25 * Math.sin(t / 90)); }
-      r.mate = mate(r); const rcar = W.cars[r.dv]; if (rcar && rcar.driver === r.peer) { r.yaw = rcar.yaw; r.st = 1; }
+      r.mate = mate(r); const rcar = W.cars[r.dv]; if (rcar && rcar.driver === r.peer) { r.yaw = rcar.yaw; r.st = 0; r.seat = 1; [r.x, r.z] = driverPos(rcar); }
       drive(r.av, r, dt, t);
       const dist = Math.hypot(r.x - me.x, r.z - me.z);
       if (r.al && !rcar && spd > .4 && dist < 45 && !r.air) {
@@ -1799,7 +1819,7 @@ function frame() {
     }
     if (meAv) { const inCar = me.alive && !!me.car;
       if (inCar !== !!meAv.userData.inCar) { meAv.userData.inCar = inCar; if (inCar) { meAv.visible = true; meAv.userData.setWeapon(me.w); } else if (me.alive) { meAv.visible = false; meAv.userData.patch.mesh.visible = false; } }
-      if (inCar) { drive(meAv, { x: me.x, y: me.y, z: me.z, yaw: me.car.yaw, pitch: 0, vx: 0, vz: 0, st: 1, al: true }, dt, t); meAv.userData.tag.visible = false; }
+      if (inCar) { const [dx, dz] = driverPos(me.car); drive(meAv, { x: dx, y: 0, z: dz, yaw: me.car.yaw, pitch: 0, vx: 0, vz: 0, st: 0, seat: 1, al: true }, dt, t); meAv.userData.tag.visible = false; }
       else if (meAv.visible && !me.alive) drive(meAv, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, pitch: 0, vx: 0, vz: 0, st: me.st, al: false, dk: DEATHS[me.dc], dieT: me.dieT }, dt, t); }
     if (!roundOver && remotes.size && me.tm >= 0) {
       const sc = teamScores(), wt = sc[0] >= WIN ? 0 : sc[1] >= WIN ? 1 : -1;
@@ -1943,7 +1963,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12112012').then(m => {
+import('./net.js?v=12112046').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
