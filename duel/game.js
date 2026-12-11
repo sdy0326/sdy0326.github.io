@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12112134';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112134';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex } from './models.js?v=12112158';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112158';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -328,10 +328,10 @@ function buildRev() { try {
   inp.connect(hp).connect(cv).connect(og).connect(master); return inp; } catch (e) { return null; } }
 const REVK = n => n.startsWith('x_exp') ? .5 : n.startsWith('rifle') ? .32 : n.startsWith('pistol') ? .26 : n.startsWith('x_crash') ? .3 : n.startsWith('imp_') ? .08 : 0;
 const SND = ('rifle0 rifle1 rifle2 rifle3 rifle4 rifle_far pistol0 pistol1 pistol2 pistol_far bolt0 bolt1 f_metalClick f_metalLatch f_cloth1 f_cloth2 f_cloth3 f_cloth4 f_clothBelt f_beltHandle1 f_dropLeather ' +
-  'imp_body0 imp_body1 imp_body2 imp_dirt0 imp_dirt1 imp_dirt2 imp_metal0 imp_metal1 imp_metal2 imp_wood0 imp_wood1 imp_wood2 step_grass0 step_grass1 step_grass2 step_grass3 step_grass4 ' +
+  'x_hitb0 x_hitb1 x_hitb2 x_hitb3 x_hith0 x_hith1 x_hitk imp_body0 imp_body1 imp_body2 imp_dirt0 imp_dirt1 imp_dirt2 imp_metal0 imp_metal1 imp_metal2 imp_wood0 imp_wood1 imp_wood2 step_grass0 step_grass1 step_grass2 step_grass3 step_grass4 ' +
   'step_concrete0 step_concrete1 step_concrete2 step_concrete3 step_concrete4 step_wood0 step_wood1 step_wood2 step_wood3 step_wood4 step_gravel step_leaves01 step_leaves02 step_mud02 step_stone01 v_hit1 v_hit2 v_hit3 v_hit4 v_die1 x_crash_big x_crash_glass x_crash_small x_exp_near x_exp_big1 x_exp_big2 x_exp_huge x_exp_far1 x_exp_far2 x_exp_far3 x_missile_fire x_jet x_gun_far1 x_gun_far2 x_gun_far3 x_gun_far4 x_war_loop x_fire_loop x_glass1 x_glass2 x_siren x_mg_up x_mg_fire x_mg_stop x_fl_start x_fl_loop x_fl_end x_fl_ign x_carhit0 x_carhit1 x_carhit2 x_carhit3 x_carhit4 x_carhit5 x_crash_s1 x_crash_s2 x_crash_m1 x_crash_m2 x_crash_l1 x_crash_l2 x_obpole0 x_obpole1 x_obmetal0 x_obmetal1 x_obwood x_eng_lo x_eng_hi x_tire').split(' ');
 const R5 = (n, k = 5) => [...Array(k)].map((_, i) => n + i);
-const SET = { rifle: R5('rifle'), pistol: R5('pistol', 3), cloth: ['f_cloth1', 'f_cloth2', 'f_cloth3', 'f_cloth4'], body: R5('imp_body', 3), hurt: ['v_hit1', 'v_hit2', 'v_hit3', 'v_hit4'] };
+const SET = { rifle: R5('rifle'), pistol: R5('pistol', 3), cloth: ['f_cloth1', 'f_cloth2', 'f_cloth3', 'f_cloth4'], body: ['x_hitb0', 'x_hitb1', 'x_hitb2', 'x_hitb3'], head: ['x_hith0', 'x_hith1'], hurt: ['v_hit1', 'v_hit2', 'v_hit3', 'v_hit4'] };
 const STEPS = { metal: ['step_concrete2', 'step_concrete4', 'step_wood1'], grass: R5('step_grass'), dirt: ['step_gravel', 'step_mud02', 'step_concrete0', 'step_concrete1'], sand: ['step_mud02', 'step_leaves02', 'step_grass1'], rock: ['step_stone01', 'step_concrete2', 'step_concrete3'],
   stone: R5('step_concrete'), wood: R5('step_wood'), hay: ['step_leaves01', 'step_leaves02'], water: ['step_mud02'], leaf: ['step_leaves01'] };
 const IMP = { metal: ['imp_metal', 1], dirt: ['imp_dirt', 1], grass: ['imp_dirt', .9], sand: ['imp_dirt', .8], rock: ['imp_dirt', 1.35], stone: ['imp_dirt', 1.3], wood: ['imp_wood', 1], hay: ['imp_wood', .75], leaf: ['imp_wood', 1.3], water: null };
@@ -511,42 +511,63 @@ function collide() {
   }
   const Bd = W.bound || { x0: -HALF + 20, x1: HALF - 20, z0: -HALF + 20, z1: HALF - 20 }; me.x = clamp(me.x, Bd.x0, Bd.x1); me.z = clamp(me.z, Bd.z0, Bd.z1);
 }
-/* ---------- parkour: Space in front of something waist-to-chest high vaults over it (railings, barriers, window sills,
-   car bonnets); something up to ~2 m with room on top is climbed onto ---------- */
+/* ---------- parkour: Space in front of something waist-to-chest high vaults over it (railings, barriers, car bonnets); a thin
+   wall or window sill is crossed square to it, so a window works from anywhere in front of it and at an angle; something up to
+   ~2.6 m with room on top is climbed onto, and a ledge can be grabbed in the air (Space again mid-jump, or jump at it holding W).
+   Going over a wall or out of a window with a long drop behind leaves you on the far side to fall ---------- */
 const _vt = [], _vt2 = [];
 const roomAt = (x, z, y0, y1) => !W.near(x - .3, z - .3, x + .3, z + .3, false, _vt2).some(b => x + .3 > b.x0 && x - .3 < b.x1 && z + .3 > b.z0 && z - .3 < b.z1 && b.t > y0 + .05 && b.b < y1) && !W.circles.some(c => Math.hypot(c.x - x, c.z - z) < c.r + .3);
-function tryVault() {
-  const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), feet = me.y; let ob = null, d0 = 0;
-  for (const d of [.4, .65, .9]) { const px = me.x + fx * d, pz = me.z + fz * d;
-    for (const b of W.near(px - .05, pz - .05, px + .05, pz + .05, false, _vt)) if (px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && b.b < feet + .4 && b.t > feet + .35 && b.t < feet + 2.05 && (!ob || b.t > ob.t)) ob = b;
+function tryVault(air) {
+  const fx = -Math.sin(me.yaw), fz = -Math.cos(me.yaw), feet = me.y, reach = air ? 2.15 : 2.6; let ob = null, d0 = 0;
+  // probe ahead, and a little to each side so standing by the edge of a window still finds its sill
+  for (const d of [.4, .65, .9, 1.15]) { for (const sd of [0, -.38, .38]) { const px = me.x + fx * d - fz * sd, pz = me.z + fz * d + fx * sd;
+      for (const b of W.near(px - .05, pz - .05, px + .05, pz + .05, false, _vt)) if (px > b.x0 && px < b.x1 && pz > b.z0 && pz < b.z1 && b.b < feet + .4 && b.t > feet + (air ? .2 : .35) && b.t < feet + reach && (!ob || b.t > ob.t)) ob = b;
+      if (ob) break; }
     if (ob) { d0 = d; break; } }
   if (!ob) return false;
-  const top = ob.t, climb = top - feet;
-  // how deep is it? walk along the top until the surface drops away
-  let depth = 0; for (let d = d0; d < d0 + 3.2; d += .12) { const px = me.x + fx * d, pz = me.z + fz * d; if (groundAt(px, pz, top + .05) < top - .2) { depth = d - d0; break; } }
-  let tx, tz, ty, over = false;
-  if (climb <= 1.4 && depth > 0 && depth < 1.9) {   // over it, landing on the far side
-    tx = me.x + fx * (d0 + depth + .55); tz = me.z + fz * (d0 + depth + .55); ty = groundAt(tx, tz, top + .3); over = true;
-    if (!roomAt(tx, tz, ty, ty + 1.5) || !roomAt(me.x + fx * (d0 + depth / 2), me.z + fz * (d0 + depth / 2), top, top + 1.05)) over = false;
+  const top = ob.t, climb = top - feet, wx = ob.x1 - ob.x0, wz = ob.z1 - ob.z0;
+  let tx, tz, ty, over = false, fall = false, sx = me.x, sz = me.z, depth = .3;
+  if (Math.min(wx, wz) < .65 && Math.max(wx, wz) > .5) {
+    // a thin wall, rail or window sill: cross it square, at the point in front of you, kept inside the opening
+    const ax = wx < wz, nx = ax ? Math.sign(fx) || 1 : 0, nz = ax ? 0 : Math.sign(fz) || 1;
+    if (Math.abs(ax ? fx : fz) < .45) return false;   // walking along it, not at it
+    const half = (ax ? wx : wz) / 2, cx = (ob.x0 + ob.x1) / 2, cz = (ob.z0 + ob.z1) / 2, m = .33;
+    const lx = ax ? cx : clamp(me.x, ob.x0 + m, Math.max(ob.x0 + m, ob.x1 - m)), lz = ax ? clamp(me.z, ob.z0 + m, Math.max(ob.z0 + m, ob.z1 - m)) : cz;
+    if (!roomAt(lx, lz, top, top + (climb > 1.4 ? 1.2 : 1.0))) return false;   // a window: is the opening tall enough to get through?
+    tx = lx + nx * (half + .55); tz = lz + nz * (half + .55); ty = groundAt(tx, tz, top + .3);
+    if (!roomAt(tx, tz, Math.max(ty, top - 1.6), top + 1.2)) return false;
+    sx = lx - nx * (half + .45); sz = lz - nz * (half + .45); over = true;
+    if (top - ty > 1.3) { ty = top + .05; fall = true; }   // a long drop behind (a window upstairs, a wall above a lower street): go over and fall
+  } else {
+    // how deep is it? walk along the top until the surface drops away
+    depth = 0; for (let d = d0; d < d0 + 3.2; d += .12) { const px = me.x + fx * d, pz = me.z + fz * d; if (groundAt(px, pz, top + .05) < top - .2) { depth = d - d0; break; } }
+    if (climb <= 1.4 && depth > 0 && depth < 1.9) {   // over it, landing on the far side
+      tx = me.x + fx * (d0 + depth + .55); tz = me.z + fz * (d0 + depth + .55); ty = groundAt(tx, tz, top + .3); over = true;
+      if (!roomAt(tx, tz, ty, ty + 1.5) || !roomAt(me.x + fx * (d0 + depth / 2), me.z + fz * (d0 + depth / 2), top, top + 1.05)) over = false;
+      else if (top - ty > 1.3) { ty = top + .05; fall = true; }
+    }
+    if (!over) {   // onto it
+      tx = me.x + fx * (d0 + .5); tz = me.z + fz * (d0 + .5); ty = groundAt(tx, tz, top + .1);
+      if (Math.abs(ty - top) > .15 || !roomAt(tx, tz, top, top + 1.65)) return false;
+    }
   }
-  if (!over) {   // onto it
-    tx = me.x + fx * (d0 + .5); tz = me.z + fz * (d0 + .5); ty = groundAt(tx, tz, top + .1);
-    if (Math.abs(ty - top) > .15 || !roomAt(tx, tz, top, top + 1.65)) return false;
-  }
-  const dur = over ? .42 + Math.min(.25, depth * .12) : .5 + climb * .12;
-  me.vault = { t: 0, dip: 0, dur, x0: me.x, y0: me.y, z0: me.z, x1: tx, y1: ty, z1: tz, peak: top + (over ? .25 : .1), over };
-  me.vx = me.vz = me.vy = 0; me.ground = false; ads = false; play(SET.cloth, { vol: .45 }); play('f_cloth3', { vol: .35, delay: .12 }); if (climb > 1) play(R5('imp_body', 3), { vol: .25, rate: 1.4 });
+  const dur = over ? (climb > 1.4 ? .55 + climb * .12 : .42 + Math.min(.25, depth * .12)) : .5 + Math.max(0, climb) * .13;
+  me.vault = { t: 0, dip: 0, dur, x0: me.x, y0: me.y, z0: me.z, x1: tx, y1: ty, z1: tz, peak: top + (over ? .25 : .1), over, fall, sx, sz };
+  me.vx = me.vz = me.vy = 0; me.ground = false; me.grabT = 0; ads = false; play(SET.cloth, { vol: .45 }); play('f_cloth3', { vol: .35, delay: .12 }); if (climb > 1) play(R5('imp_body', 3), { vol: .25, rate: 1.4 });
   return true;
 }
 function vaultStep(dt) {
   const v = me.vault; v.t += dt; const k = Math.min(1, v.t / v.dur), e = k * k * (3 - 2 * k);
-  // up first, then across: hands on the top, body swings over
+  // up first, then across: hands on the top, body swings over. Crossing a sill, the first part also slides you square to it
   const up = Math.min(1, k / .45), ue = 1 - (1 - up) * (1 - up);
-  me.x = v.x0 + (v.x1 - v.x0) * e; me.z = v.z0 + (v.z1 - v.z0) * e;
+  if (v.over && (v.sx !== v.x0 || v.sz !== v.z0)) { const a = Math.min(1, k / .3), b = Math.max(0, (k - .3) / .7), be = b * b * (3 - 2 * b);
+    if (k < .3) { me.x = v.x0 + (v.sx - v.x0) * a; me.z = v.z0 + (v.sz - v.z0) * a; } else { me.x = v.sx + (v.x1 - v.sx) * be; me.z = v.sz + (v.z1 - v.sz) * be; } }
+  else { me.x = v.x0 + (v.x1 - v.x0) * e; me.z = v.z0 + (v.z1 - v.z0) * e; }
   me.y = v.over ? (k < .55 ? v.y0 + (v.peak - v.y0) * ue : v.peak + (v.y1 - v.peak) * ((k - .55) / .45) ** 2) : v.y0 + (v.y1 - v.y0) * ue;
   me.vault.dip = Math.sin(k * Math.PI);   // the camera tips forward a little through the move
   me.fallY = me.y; me.ground = false;
-  if (k >= 1) { me.y = v.y1; me.vault = null; me.ground = true; me.vy = 0; me.fallY = me.y; step(surfaceAt(me.x, me.y, me.z), null, .3, .9); }
+  if (k >= 1) { me.y = v.y1; me.vault = null; me.vy = 0; me.fallY = me.y;
+    if (v.fall) { me.ground = false; me.vx = (v.x1 - (v.sx ?? v.x0)) * 1.2; me.vz = (v.z1 - (v.sz ?? v.z0)) * 1.2; } else { me.ground = true; step(surfaceAt(me.x, me.y, me.z), null, .3, .9); } }
 }
 function setStance(k) {
   if (!me.alive || me.swim || roundOver) return; if (k === me.st) k = 0;
@@ -632,9 +653,9 @@ function fire() {
 // damage to a player or a practice target from a bullet or the knife
 function dealHit(th, W, E) {
   const t = th.who;
-  if (t.pr) { tone(500, .08, .08, 'triangle'); feed('상대가 부활 보호 중이에요', 'x'); return; }
+  if (t.pr) { play(['imp_metal0', 'imp_metal1'], { vol: .45 }); feed('상대가 부활 보호 중이에요', 'x'); return; }
   const dmg = Math.round((th.head ? W.head : W.dmg) * (me.rage > now() ? 1.5 : 1)), fatal = (t.hp || 100) - dmg <= 0; hitFx(fatal ? 'kill' : th.head ? 'head' : 'body', dmg); if (fatal && th.head) hitFx('head', dmg);
-  play(SET.body, { p: E, ref: 8, vol: .9, sos: true }); burst(E, 9, 0x8a1c14, 2.8, .28, .5); bloodBehind(E, Dv);
+  burst(E, 9, 0x8a1c14, 2.8, .28, .5); bloodBehind(E, Dv);
   if (t.peer) me.ht[t.peer] = (me.ht[t.peer] || 0) + dmg;
   else { t.hp -= dmg; t.hitT = now(); if (t.hp <= 0) { bloodPool(t.x, t.y, t.z); t.al = false; t.dieT = now(); t.dk = th.head ? 'd_fh' : 'd_f'; t.back = now() + 4000; practiceK++; feed('연습 표적 처치', 'k'); killFx('연습 표적'); } }
 }
@@ -670,7 +691,7 @@ function fireFlame() {
   for (const t of cand) { tmp.set(t.x - O.x, t.y + 1.1 - O.y, t.z - O.z); const L = tmp.length(); if (L > W.range || L < .1) continue; tmp.divideScalar(L); if (tmp.dot(Dv) < .97) continue;
     if (rayWorld(O, tmp.clone(), L).t < L - .4) continue; hits.push(t);
     if (t.peer) me.ht[t.peer] = (me.ht[t.peer] || 0) + W.dmg; else { t.burnT = now() + 3000; t.hp -= W.dmg; t.hitT = now(); if (t.hp <= 0) { bloodPool(t.x, t.y, t.z); t.al = false; t.dieT = now(); t.dk = 'd_f'; t.back = now() + 4000; practiceK++; feed('연습 표적 처치', 'k'); killFx('연습 표적'); } } }
-  if (hits.length && fx) { hitFx('body', W.dmg * 4); play(SET.body, { vol: .5 }); }
+  if (hits.length && fx) hitFx('body', W.dmg * 4);
   for (const c of W2cars()) { const d = Math.hypot(c.x - O.x, c.z - O.z); if (d < W.range && tmp.set(c.x - O.x, 0, c.z - O.z).normalize().dot(tmp2.set(Dv.x, 0, Dv.z).normalize()) > .93) carHit(c, 3, tmp.set(c.x, 1, c.z)); }
 }
 const tmp2 = new THREE.Vector3(), W2cars = () => W.cars.filter(c => !c.dead && c.obj);
@@ -894,7 +915,7 @@ function carStep(dt, t) {
   if (Math.abs(c.v) > 5) for (const tg of targets()) {
     if ((tg.rkT || 0) > t || tg.pr || (tg.q && num(tg.q.ps, -1) === c.i)) continue; /* not my own passengers */ const dx = tg.x - c.x, dz = tg.z - c.z, along = dx * fw.x + dz * fw.z, side = Math.abs(dx * fw.z - dz * fw.x);
     if (Math.abs(along) < c.L / 2 + .4 && side < c.Wd / 2 + .45 && Math.abs((tg.y || 0) - me.y) < 1.5) {
-      tg.rkT = t + 1000; const dmg = Math.min(100, Math.round(Math.abs(c.v) * 7)); play(SET.body, { vol: 1 }); hitFx((tg.hp || 100) - dmg <= 0 ? 'kill' : 'body', dmg); burst(tmp.set(tg.x, 1, tg.z), 10, 0x8a1c14, 3, .3, .5);
+      tg.rkT = t + 1000; const dmg = Math.min(100, Math.round(Math.abs(c.v) * 7)); hitFx((tg.hp || 100) - dmg <= 0 ? 'kill' : 'body', dmg); burst(tmp.set(tg.x, 1, tg.z), 10, 0x8a1c14, 3, .3, .5);
       if (tg.peer) { me.ht[tg.peer] = (me.ht[tg.peer] || 0) + dmg; feed(tg.name + ' 치었어요!', 'k'); }
       else { tg.hp -= dmg; tg.hitT = now(); if (tg.hp <= 0) { tg.al = false; tg.dieT = now(); tg.dk = 'd_f'; tg.back = now() + 4000; practiceK++; feed('연습 표적 처치', 'k'); killFx('연습 표적'); } }
     }
@@ -1058,7 +1079,8 @@ function hitFx(kind, dmg) {
   const h = $('hitm'); h.className = ''; void h.offsetWidth; h.className = 'on ' + kind;
   const n = document.createElement('span'); n.className = kind; n.textContent = kind === 'head' ? '헤드샷 ' + dmg : kind === 'kill' ? '처치' : String(dmg);
   n.style.marginTop = (Math.random() * 14 - 7) + 'px'; $('dmgs').append(n); setTimeout(() => n.remove(), 900);
-  if (kind === 'head') { tone(1900, .05, .12, 'square'); tone(2600, .08, .07, 'triangle', 0, 0, .04); } else if (kind === 'car') {} else tone(1300, .05, .1, 'square');
+  // what the shooter hears: recorded bullet-into-body hits (a helmet ping on a headshot, a heavier blow on the kill), not beeps
+  if (kind === 'head') play(SET.head, { vol: .85, jit: .06, rev: .08 }); else if (kind === 'kill') play('x_hitk', { vol: .95, jit: .05, rev: .1 }); else if (kind !== 'car') play(SET.body, { vol: .8, jit: .08, rev: .06 });
 }
 /* ---------- killstreaks: quick multi-kills and long runs get a big call-out; long runs show in everyone's feed ---------- */
 let streak = 0, multiN = 0, multiT = -1e9;
@@ -1083,7 +1105,6 @@ function horn(x, z, mine) {
 function killFx(name) {
   addKill();
   const k = $('kc'); $('kcn').textContent = name; k.className = ''; void k.offsetWidth; k.className = 'on';
-  tone(1046, .1, .12, 'triangle'); tone(1568, .22, .1, 'triangle', 0, 0, .09);
 }
 
 /* ---------- breakable glass: windows and shopfronts shatter when shot or caught in a blast ---------- */
@@ -1745,7 +1766,9 @@ function frame() {
       let lad = false; for (const l of W.ladders) if (me.x > l.x0 && me.x < l.x1 && me.z > l.z0 && me.z < l.z1 && me.y > l.b && me.y < l.t) lad = true;
       if (lad && keys.KeyW) { me.vy = 4.2; me.fallY = me.y; if (me.st) me.st = 0; } else me.vy -= 19 * dt;
       if (keys.Space && me.ground && !me.swim && !me.ride && tryVault()) keys.Space = false;
-      if (keys.Space && me.ground && !me.swim) { if (me.st) setStance(0); else { me.vy = 6.9; me.ground = false; play(SET.cloth, { vol: .25 }); } keys.Space = false; }
+      if (keys.Space && me.ground && !me.swim) { if (me.st) setStance(0); else { me.vy = 6.9; me.ground = false; me.jumpT = t; play(SET.cloth, { vol: .25 }); } keys.Space = false; }
+      if (keys.Space && !me.ground && !me.swim && !me.ride) { me.grabT = t + 350; keys.Space = false; }
+      if (!me.ground && !me.swim && !me.ride && !lad && (frameN & 1) && (me.grabT > t || (keys.KeyW && t - (me.jumpT || 0) < 900 && me.vy < 2.5)) && tryVault(true)) me.jumpT = 0;
       if (keys.Space && me.swim) me.vy = 3.2;
       const vyBefore = me.vy; me.y += me.vy * dt; let g = groundAt(me.x, me.z, me.y);
       const deep = g < FLOAT; if (deep) g = FLOAT;   // deep water: float with the head above the surface
@@ -2035,7 +2058,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12112134').then(m => {
+import('./net.js?v=12112158').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
