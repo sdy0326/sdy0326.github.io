@@ -5,8 +5,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12112313';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12112313';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12121247';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12121247';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -172,7 +172,7 @@ function captureCity() {
 /* ---------- time of day: smoky dusk, or night lit by fires, street lamps and flares ---------- */
 let TOD = 'night', lampNight = null;   // lampNight: set once the street-lamp glow exists
 const DAYL = { sun: [new THREE.Color().setRGB(1, .64, .38), 6.5], hemi: [0x9fb6e0, 0x4a3a30, .14], fog: [.78, .66, .54, .0042], exp: 1, bloom: .22, vm: [new THREE.Color().setRGB(1, .7, .45), 2.6, .15], lamp: 1.6, lit: .55, sign: .5 };
-const NIGHTL = { sun: [new THREE.Color().setRGB(.52, .64, .98), 1.45], hemi: [0x34466a, 0x5a3218, .44], fog: [.075, .05, .042, .0058], exp: 1.35, bloom: .42, vm: [new THREE.Color().setRGB(.75, .6, .5), 1.1, .45], lamp: 5, lit: .8, sign: 1.2 };
+const NIGHTL = { sun: [new THREE.Color().setRGB(.55, .66, 1), 1.5], hemi: [0x2f4672, 0x2c211b, .46], fog: [.04, .045, .062, .0056], exp: 1.45, bloom: .42, vm: [new THREE.Color().setRGB(.75, .6, .5), 1.1, .45], lamp: 5, lit: .8, sign: 1.2 };
 function applyTOD(k) {
   TOD = k === 'day' ? 'day' : 'night'; const L = TOD === 'day' ? DAYL : NIGHTL, MT = world.MT;
   skyU.uNight.value = TOD === 'day' ? 0 : 1; sunDir.copy(TOD === 'day' ? SUN0 : MOON);
@@ -1250,7 +1250,62 @@ const lampFx = (() => {
   for (const m of [pool, beam]) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.renderOrder = 1; m.frustumCulled = false; scene.add(m); }
   return { night(on) { pool.visible = beam.visible = on; } };
 })();
-lampNight = on => lampFx.night(on); lampFx.night(TOD !== 'day');
+lampNight = on => { lampFx.night(on); nightSky.night(on); }; lampFx.night(TOD !== 'day');
+/* ---------- the night sky of a city at war: searchlights sweeping from the outskirts, anti-aircraft fire climbing in streams of tracer with
+   flak bursting at the top, and now and then a parachute flare drifting down over the streets, lighting everything a hard, swinging white.
+   The flares come from the shared clock, so everyone has the same light; the rest is sky dressing. Night only ---------- */
+const nightSky = (() => {
+  const SL = 5, beamGeo = new THREE.ConeGeometry(1, 1, 20, 1, true).rotateX(Math.PI).translate(0, .5, 0);   // apex at the lamp, opening upward
+  const beamM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    vertexShader: 'varying float vH, vF; void main() { vH = position.y; vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * mat3(instanceMatrix) * normal); vF = abs(dot(n, normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
+    fragmentShader: 'varying float vH, vF; void main() { float e = max(1. - vH, 0.); float a = .36 * vF * vF * e * sqrt(e) * smoothstep(0., .015, vH); gl_FragColor = vec4(vec3(.78, .86, 1.) * a, 1.); }' });
+  const beams = new THREE.InstancedMesh(beamGeo, beamM, SL); beams.frustumCulled = false; beams.renderOrder = 1; scene.add(beams);
+  const lights = [...Array(SL)].map((_, i) => { const a = i / SL * 6.283 + .6, r = 210 + (i * 53) % 90; return { x: Math.cos(a) * r, z: Math.sin(a) * r, ph: i * 1.7, sp: .07 + (i % 3) * .025, tp: .05 + (i % 2) * .03 }; });
+  const o = new THREE.Object3D(), up = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
+  const bb = billboards(260, true);   // tracer heads and tails, flak flashes, the flares
+  const tr = [];   // tracer rounds: { p, v, t, life }
+  let nextBurst = 3, flareL = new THREE.PointLight(0xfff0dc, 0, 0, 2); flareL.castShadow = false; scene.add(flareL);
+  let on = TOD !== 'day', fl = null;
+  function burst() {   // a gun somewhere out past the edge of town opens up at the sky
+    const a = Math.random() * 6.283, r = 170 + Math.random() * 150, gx = Math.cos(a) * r, gz = Math.sin(a) * r, el = .75 + Math.random() * .55, az = Math.random() * 6.283, n = 14 + Math.random() * 22 | 0;
+    const d0 = Math.hypot(gx - cam.position.x, gz - cam.position.z);
+    for (let i = 0; i < n; i++) setTimeout(() => { if (!on) return; const sp = 230 + Math.random() * 40, jit = .035;
+      dir.set(Math.cos(az) * Math.cos(el) + (Math.random() - .5) * jit, Math.sin(el) + (Math.random() - .5) * jit, Math.sin(az) * Math.cos(el) + (Math.random() - .5) * jit).normalize();
+      tr.push({ p: new THREE.Vector3(gx, 2, gz), v: dir.clone().multiplyScalar(sp), t: 0, life: 1.4 + Math.random() * .9, flak: Math.random() < .3 }); if (tr.length > 120) tr.shift(); }, i * 95);
+    if (AC && d0 < 420) { const q = { x: gx, y: 2, z: gz }; for (let i = 0; i < Math.min(6, n / 4 | 0); i++) play(['x_gun_far1', 'x_gun_far2', 'x_gun_far3'], { p: q, ref: 200, vol: .32, rate: .8 + Math.random() * .1, delay: i * .38 + d0 / 343 }); }
+  }
+  function flak(p) {   // a shell bursting at the top: a hard flash, a black puff that hangs
+    bPart('core', p, _bv.set(0, 0, 0), .16, 3, 7, 0, 1); for (let i = 0; i < 3; i++) bPart('smoke', _bp.copy(p).add(_bv.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(4)), _bv.set(1, 0, 0), 7 + Math.random() * 4, 4, 9, [.06, .055, .05], .6);
+    const d0 = p.distanceTo(cam.position); if (AC && d0 < 600 && Math.random() < .5) play(['x_exp_far1', 'x_exp_far2', 'x_exp_far3'], { p, ref: 220, vol: .25, rate: 1.4 + Math.random() * .3, delay: d0 / 343 });
+  }
+  // flares: one per 45 s window (most windows), from the shared clock; pops at ~130 m and drifts down on its chute for ~28 s
+  const FP = 45000;
+  function flareAt(w) { const k = Math.floor(w / FP); let sd = (k * 2654435761) >>> 0 || 1; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647; rn();
+    if (rn() > .78) return null; const t0 = k * FP + 4000 + rn() * 8000, x = (rn() - .5) * 140, z = (rn() - .5) * 140, s = (w - t0) / 1000;
+    if (s < 0 || s > 28) return null; return { k, s, x: x + s * 1.4, z: z + s * .5, y: 130 - s * 3.6 - 12 * (1 - Math.exp(-s)) }; }
+  function update(dt, t) {
+    beams.visible = on; if (!on) { flareL.intensity = 0; return; }
+    const ts = t / 1000;
+    lights.forEach((L, i) => { const yaw = L.ph + Math.sin(ts * L.sp + L.ph) * 1.3, pitch = 1.05 + Math.sin(ts * L.tp + L.ph * 2) * .32;
+      dir.set(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch)); const g = H(L.x, L.z); o.position.set(L.x, Number.isFinite(g) ? g + 1 : 0, L.z); o.quaternion.setFromUnitVectors(up, dir); o.scale.set(24, 560, 24); o.updateMatrix(); beams.setMatrixAt(i, o.matrix); });
+    beams.instanceMatrix.needsUpdate = true;
+    nextBurst -= dt; if (nextBurst <= 0) { nextBurst = 4 + Math.random() * 9; burst(); }
+    bb.begin();
+    for (let i = tr.length - 1; i >= 0; i--) { const q = tr[i]; q.t += dt; q.v.y -= 9.8 * dt; q.p.addScaledVector(q.v, dt);
+      if (q.t > q.life) { if (q.flak) flak(q.p); tr.splice(i, 1); continue; }
+      const fade = Math.min(1, (q.life - q.t) * 3); for (let k = 0; k < 3; k++) bb.add(_bp.copy(q.p).addScaledVector(q.v, -k * .012), 3 - k * .7, 5.5, 2 - k * .4, .5, fade * (1 - k * .28)); }
+    // the flare: a white-hot point under a little chute, a smoke thread above it, and its light on the city
+    const F = flareAt(wallNow());
+    if (F) { if (!fl || fl.k !== F.k) { fl = { k: F.k }; const d0 = Math.hypot(F.x - me.x, F.z - me.z); if (AC && F.s < 1) play('x_exp_far1', { p: { x: F.x, y: F.y, z: F.z }, ref: 200, vol: .3, rate: 1.9, delay: d0 / 343 }); }
+      const fk = Math.min(1, F.s * 2) * Math.min(1, (28 - F.s) / 2.5), fli = .82 + .18 * Math.sin(ts * 37) * Math.sin(ts * 23.7);
+      flareL.position.set(F.x, F.y, F.z); flareL.intensity = 3600 * fk * fli;
+      bb.add(_bp.set(F.x, F.y, F.z), 5.5 * fk, 9, 8.2, 6.4, fk); bb.add(_bp, 16 * fk, 1.4, 1.05, .7, .5 * fk * fli);
+      if (Math.random() < dt * 6) bPart('smoke', _bp.set(F.x, F.y + 1, F.z), _bv.set(.3, .6, 0), 9, 1.2, 5, [.3, .29, .28], .35); }
+    else { flareL.intensity = 0; fl = null; }
+    bb.end();
+  }
+  return { update, flareAt, night(n) { on = n; if (!n) { beams.visible = false; flareL.intensity = 0; tr.length = 0; } } };
+})();
 let burnWinM = null;
 (() => {
   let sd = 99173; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
@@ -2155,7 +2210,7 @@ function frame() {
   vmRoot.position.copy(cam.position); vmRoot.quaternion.copy(cam.quaternion);
   if (vmRoot.visible) { const fp = WEAPONS[me.w].fp; fpBody.position.set(fp[0], fp[1], fp[2]); fpBody.rotation.y = fp[3]; vmRoot.updateMatrixWorld(true); vmCam.position.copy(cam.position); vmCam.quaternion.copy(cam.quaternion); fpBody.userData.update(dt, gun, cam.quaternion, fpArgs); }
   sky.position.copy(cam.position);
-  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); dropUpdate(t); healsUpdate(t); flameUpdate(dt); boomFxUpdate(dt); dustUpdate(dt); pingsUpdate(); flares(t, dt); debrisUpdate(dt); avatarLOD(t);
+  raidUpdate(t, dt); blackoutUpdate(); propsUpdate(dt); dropUpdate(t); healsUpdate(t); flameUpdate(dt); boomFxUpdate(dt); dustUpdate(dt); nightSky.update(dt, t); pingsUpdate(); flares(t, dt); debrisUpdate(dt); avatarLOD(t);
   world.update(t / 1000, dt, cam.position);
   const ts = 120 / Q.sh, sx = Math.round(cam.position.x / ts) * ts, sz = Math.round(cam.position.z / ts) * ts;
   sun.target.position.set(sx, cam.position.y, sz); sun.position.set(sx + sunDir.x * 450, cam.position.y + sunDir.y * 450, sz + sunDir.z * 450);
@@ -2271,7 +2326,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12112313').then(m => {
+import('./net.js?v=12121247').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
