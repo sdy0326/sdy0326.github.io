@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { wbox, wcyl, tex } from './models.js?v=12121247';
-import { buildWar } from './war.js?v=12121247';
+import { wbox, wcyl, tex } from './models.js?v=12121303';
+import { buildWar } from './war.js?v=12121303';
 
 /* ================= Downtown avenue at golden hour =================
    A wide four-lane avenue running north-south (along Z), two cross streets, service alleys,
@@ -799,6 +799,83 @@ export function buildWorld(scene, M, A, noise) {
         const cab = mergeGeometries(parts); if (cab) busCabin.push(cab.applyMatrix4(o.matrixWorld));
       }
     }
+    /* the two shelled buildings, rebuilt here instead of the Blender ones (whose gutted ground floor read as a black hole): a slope of
+       rubble from the street over the collapsed front, the first-floor slab fallen onto the ground floor, a broken upper floor with
+       rebar hanging off its edge, walls with torn tops and empty windows. It follows the colliders laid above, plus colliders for the walls */
+    { const drop = []; root.traverse(o => { if (/^RUIN_/.test(o.name || '')) drop.push(o); }); for (const o of drop) o.parent && o.parent.remove(o); }
+    const ruinGeo = new Map(), ruinAdd = (m, g) => { if (!ruinGeo.has(m)) ruinGeo.set(m, []); ruinGeo.get(m).push(g); };
+    const worldUV = (g, sc) => { const P = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(P.count * 2);   // texture laid by world position, so pieces meet seamlessly
+      for (let i = 0; i < P.count; i++) { const nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i)), nz = Math.abs(N.getZ(i)), x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        if (ny >= nx && ny >= nz) { uv[i * 2] = x / sc; uv[i * 2 + 1] = z / sc; } else if (nx >= nz) { uv[i * 2] = z / sc; uv[i * 2 + 1] = y / sc; } else { uv[i * 2] = x / sc; uv[i * 2 + 1] = y / sc; } }
+      g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
+    const flipTris = g => { if (g.index) { const I = g.index.array; for (let t = 0; t + 2 < I.length; t += 3) { const k = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = k; } return; }
+      for (const A of Object.values(g.attributes)) { const n = A.itemSize, a = A.array; for (let t = 0; t + 2 < A.count; t += 3) for (let q = 0; q < n; q++) { const k = a[(t + 1) * n + q]; a[(t + 1) * n + q] = a[(t + 2) * n + q]; a[(t + 2) * n + q] = k; } } };
+    const rubM = MT.conc.clone(); rubM.color.setHex(0xcfc6ba);
+    const rustM = new THREE.MeshStandardMaterial({ color: 0x5b3c28, roughness: .75, metalness: .35 }), brickM = new THREE.MeshStandardMaterial({ color: 0x8a4a36, roughness: .9 });
+    const chunks = [], rebars = [], bricks = [];   // [x, y, z, sx, sy, sz, rx, ry, rz]
+    (SP.ruin || []).forEach(([x0r, z0r, x1r, z1r, hB, fx, ix, fName, fS], ri) => {
+      let sd = 4242 + ri * 1009; const rn = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+      const D = Math.abs((ix > 0 ? x1r : x0r) - fx), z0 = z0r, z1 = z1r, zm = (z0 + z1) / 2, X = a => fx + ix * a, FM = MT[fName] || MT.plaster, top = Math.min(hB, 13);
+      const FMv = FM.clone(); FMv.vertexColors = true;   // the wall material, darkened per vertex for soot and grime
+      // ground: a heightfield laid in (a, z), a measured in from the street face
+      const field = (a0, a1, za, zb, step, hf) => { const na = Math.max(2, Math.ceil((a1 - a0) / step)), nz = Math.max(2, Math.ceil((zb - za) / step)), pos = [], idx = [];
+        for (let j = 0; j <= nz; j++) for (let i = 0; i <= na; i++) { const a = a0 + (a1 - a0) * i / na, z = za + (zb - za) * j / nz; pos.push(X(a), hf(a, z), z); }
+        for (let j = 0; j < nz; j++) for (let i = 0; i < na; i++) { const k = j * (na + 1) + i, A = k, B = k + 1, C = k + na + 1, Dd = C + 1; if (ix > 0) idx.push(A, C, B, B, C, Dd); else idx.push(A, B, C, B, Dd, C); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return worldUV(g, 2.6); };
+      const nz2 = () => (rn() - .5);
+      const slope = (a, z) => { const e = Math.min(1, Math.min(z - z0, z1 - z) / 1.4), base = a < 0 ? Math.max(0, (a + 1.6) / 1.6) * .35 : Math.min(3.72, .45 * a + .33); return Math.max(0, base * (.55 + .45 * e) + nz2() * .14 + Math.sin(a * 2.1 + z * 1.3) * .08 + (a > 7.6 ? .1 : 0)); };
+      ruinAdd(rubM, field(-1.6, 8.4, z0 + .25, z1 - .25, .55, slope));
+      ruinAdd(rubM, field(8, D - .3, z0 + .3, z1 - .3, .8, (a, z) => 3.62 + Math.max(0, nz2()) * .12));                 // the fallen first floor lying on the ground floor
+      ruinAdd(rubM, field(7.8, 12.3, z0 + .5, zm, .5, (a, z) => Math.min(7.05, 3.6 + Math.max(0, a - 8) * .85 + nz2() * .25) * (z > zm - .8 ? .96 : 1)));   // up to the broken floor
+      // the broken first floor: a slab with a torn edge toward the open half and the front, rebar sticking out of the tear
+      const slabShape = new THREE.Shape(); { const a0 = 12, a1 = D - .4, pts = [[a1, z0], [a1, zm]]; for (let k = 1; k < 9; k++) pts.push([a1 - (a1 - a0) * k / 9 + nz2() * .6, zm + nz2() * 1.1]);
+        pts.push([a0 + nz2() * .4, zm - .6]); for (let k = 1; k < 5; k++) pts.push([a0 + nz2() * .9, zm - (zm - z0) * k / 5]); pts.push([a0, z0]);
+        slabShape.moveTo(pts[0][0], pts[0][1]); for (const p of pts.slice(1)) slabShape.lineTo(p[0], p[1]);
+        for (let k = 0; k < pts.length; k++) if (k > 1 && rn() < .8) for (let q = 0; q < 3; q++) { const [pa, pz] = pts[k]; rebars.push([X(pa), 6.8 + nz2() * .1, pz + nz2() * .4, 1, .5 + rn() * .9, 1, (rn() - .5) * 1.6, rn() * 6.3, (pz > zm - .5 ? 1 : -1) * (.9 + rn() * .6)]); } }
+      const slab = new THREE.ExtrudeGeometry(slabShape, { depth: .3, bevelEnabled: false }); slab.rotateX(Math.PI / 2);   // shape (a, z) -> (x, -, z); extruded downward
+      { const P = slab.attributes.position; for (let i = 0; i < P.count; i++) { const a = P.getX(i), z = P.getZ(i), y = P.getY(i); P.setXYZ(i, X(a), 7.0 + y, z); } if (ix < 0) flipTris(slab); slab.computeVertexNormals(); }
+      ruinAdd(MT.conc, worldUV(slab, 2.6));
+      for (const [a, z] of [[15.5, zm - .5], [D - 3.5, zm - .5], [D - 3.5, z0 + 3]]) if (a < D - 1) { const c = new THREE.BoxGeometry(.45, 3.15, .45); c.translate(X(a), 3.6 + 1.57, z); ruinAdd(MT.conc, worldUV(c, 2.6)); solid(X(a) - .23, z - .23, X(a) + .23, z + .23, 3.5, 6.75, 'stone'); }
+      // walls: one extruded outline each, a torn top and empty windows; ax 'a' runs along the depth at a fixed z, 'z' runs across at a fixed depth
+      const wall = (along, at, from, to, topOf, wins, solidAt = .2) => {
+        const sh = new THREE.Shape(), N = Math.max(6, Math.round((to - from) / .45)); sh.moveTo(from, 0); sh.lineTo(to, 0);
+        const tops = []; for (let k = N; k >= 0; k--) { const u = from + (to - from) * k / N, h = Math.max(.4, topOf(u) + nz2() * .55 + (rn() < .15 ? -rn() * 1.4 : 0)); tops.push([u, h]); sh.lineTo(u, h); }
+        const tAt = u => { let best = 99; for (const [tu, th] of tops) if (Math.abs(tu - u) < 1.2) best = Math.min(best, th); return best; };
+        for (const [w0, w1, y0, y1] of wins) if (w0 > from + .4 && w1 < to - .4 && tAt((w0 + w1) / 2) > y1 + .45 && tAt(w0) > y1 + .35 && tAt(w1) > y1 + .35) { const hl = new THREE.Path(); hl.moveTo(w0, y0); hl.lineTo(w0, y1); hl.lineTo(w1, y1); hl.lineTo(w1, y0); hl.lineTo(w0, y0); sh.holes.push(hl); }
+        const g = new THREE.ExtrudeGeometry(sh, { depth: .32, bevelEnabled: false, curveSegments: 1 }), P = g.attributes.position;
+        for (let i = 0; i < P.count; i++) { const u = P.getX(i), y = P.getY(i), d = P.getZ(i);
+          if (along === 'a') P.setXYZ(i, X(u), y, at + (at < zm ? d : -d)); else P.setXYZ(i, X(at - (at > 1 ? d : -d)), y, u); }
+        if ((along === 'a' ? ix * (at < zm ? 1 : -1) : (at > 1 ? ix : -ix)) < 0) flipTris(g);   // a mirrored mapping turns the faces inside out
+        g.computeVertexNormals();
+        { const P2 = g.attributes.position, col = new Float32Array(P2.count * 3);   // soot under the torn top and over the windows, grime low down, patches
+          for (let i = 0; i < P2.count; i++) { const y = P2.getY(i), u = along === 'a' ? Math.abs(P2.getX(i) - fx) : P2.getZ(i), tt = tAt(u);
+            let k = 1 - .55 * Math.max(0, 1 - (tt - y) / 2.2) - .18 * Math.max(0, 1 - y / 1.6); for (const [w0, w1, y0, y1] of wins) if (u > w0 - .6 && u < w1 + .6 && y > y1 - .1 && y < y1 + 1.8) k -= .3 * (1 - (y - y1) / 1.8);
+            k *= .86 + .14 * Math.sin(u * 1.7 + y * .9) * Math.sin(u * .43 - y * 1.3); col.set([k, k * .97, k * .94], i * 3); }
+          g.setAttribute('color', new THREE.BufferAttribute(col, 3)); }
+        ruinAdd(FMv, worldUV(g, fS || 2.6));
+        for (let u = from; u < to - .1; u += 2) { const ue = Math.min(to, u + 2); let h = 99; for (const [tu, th] of tops) if (tu >= u - .01 && tu <= ue + .01) h = Math.min(h, th); h -= .15;   // what you can't walk through
+          if (h > .5) { if (along === 'a') solid(Math.min(X(u), X(ue)), at < zm ? at : at - .32, Math.max(X(u), X(ue)), at < zm ? at + .32 : at, -1, h, 'stone'); else { const xa = X(at), xb = X(at - (at > 1 ? .32 : -.32)); solid(Math.min(xa, xb), u, Math.max(xa, xb), ue, -1, h, 'stone'); } } }
+      };
+      const winsA = []; for (let a = 10.5; a < D - 2; a += 3.2) winsA.push([a, a + 1.4, 4.6, 5.95], [a, a + 1.4, 8.2, 9.55]);
+      const hi = Math.min(top, hB * .8 + 1.5);
+      wall('a', z0, 0, D, a => a < 9 ? 1 + a * (hi - 1) / 9 : hi * (.88 + .12 * Math.sin(a * .9)), winsA);                 // the side under the broken floor: stands tallest
+      wall('a', z1, 0, D, a => a < 10 ? .8 + a * .42 : Math.min(hi * .62, 6.2) + Math.sin(a * 1.3) * .6, winsA);          // the open side: torn down lower
+      const back = []; for (let z = z0 + 5; z < z1 - 5; z += 3.2) back.push([z, z + 1.4, 4.6, 5.95]);
+      wall('z', D - .02, z0, z1, z => (z < z0 + 4 || z > z1 - 4) ? top : Math.min(top, 6.8 + Math.sin(z * .8) * .8), back);   // the back, its two corners still standing
+      wall('z', .02, z0, z0 + 2.2, z => 2.6 - (z - z0) * .7, []);                                                                // a stub of the front at the corner
+      // the clutter: concrete chunks and slabs, loose bricks, a few leaning floor plates on the slope
+      for (let i = 0; i < 230; i++) { const zone = rn(); let a, z, y;
+        if (zone < .55) { a = -1 + rn() * 9.2; z = z0 + .6 + rn() * (z1 - z0 - 1.2); y = slope(a, z); } else if (zone < .85) { a = 8.2 + rn() * (D - 9); z = z0 + .6 + rn() * (z1 - z0 - 1.2); y = 3.62; } else { a = 8 + rn() * 4.2; z = z0 + .7 + rn() * (zm - z0 - 1); y = Math.min(7, 3.6 + Math.max(0, a - 8) * .85); }
+        const s = rn() < .12 ? .9 + rn() * 1.2 : .18 + rn() * .55; chunks.push([X(a), y + s * .15, z, s * (1 + rn()), s * (.4 + rn() * .5), s * (1 + rn()), rn() * 1.2, rn() * 6.3, rn() * 1.2]); }
+      for (let i = 0; i < 260; i++) { const a = -1.2 + rn() * 10, z = z0 + .5 + rn() * (z1 - z0 - 1); bricks.push([X(a), slope(a, z) + .05, z, 1, 1, 1, rn() * 3, rn() * 6.3, rn() * 3]); }
+      for (let i = 0; i < 3; i++) { const a = 1.5 + i * 2.2 + rn(), z = z0 + 3 + rn() * (z1 - z0 - 6), sl = new THREE.BoxGeometry(3.2 + rn() * 2, .26, 2.2 + rn() * 1.5); sl.rotateX(nz2() * .5); sl.rotateZ(ix * (.35 + rn() * .35)); sl.rotateY(rn() * .8);
+        sl.translate(X(a), slope(a, z) + .5, z); ruinAdd(MT.conc, worldUV(sl.toNonIndexed(), 2.6)); for (let q = 0; q < 5; q++) rebars.push([X(a + nz2() * 2), slope(a, z) + .7, z + nz2() * 2, 1, .4 + rn() * .7, 1, nz2() * 2, rn() * 6.3, nz2() * 2]); }
+    });
+    for (const [m, list] of ruinGeo) { const keep = m.vertexColors ? ['position', 'normal', 'uv', 'color'] : ['position', 'normal', 'uv']; const g = mergeGeometries(list.map(x => { const c = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(c.attributes)) if (!keep.includes(k)) c.deleteAttribute(k); return c; })); if (!g) continue; const me = new THREE.Mesh(g, m); me.castShadow = me.receiveShadow = true; scene.add(me); }
+    const scatter = (geo, m, L) => { if (!L.length) return; const im = new THREE.InstancedMesh(geo, m, L.length), o = new THREE.Object3D(); L.forEach((q, i) => { o.position.set(q[0], q[1], q[2]); o.scale.set(q[3], q[4], q[5]); o.rotation.set(q[6], q[7], q[8]); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.castShadow = im.receiveShadow = true; im.computeBoundingSphere(); scene.add(im); };
+    { const cg = new THREE.DodecahedronGeometry(.5, 0); cg.scale(1, .7, 1); scatter(cg, rubM, chunks); }
+    scatter(new THREE.CylinderGeometry(.014, .014, 1, 4).translate(0, .5, 0), rustM, rebars);
+    scatter(new THREE.BoxGeometry(.23, .075, .11), brickM, bricks);
     const groups = new Map(), busGlass = new THREE.MeshStandardMaterial({ color: 0x31424c, roughness: .04, metalness: .3, transparent: true, opacity: .32, depthWrite: false, envMapIntensity: .8 });
     root.traverse(o => {
       if (!o.isMesh) return;

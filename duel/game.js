@@ -4,9 +4,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12121247';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12121247';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats } from './models.js?v=12121303';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12121303';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -83,7 +84,48 @@ ND.waterNormal.repeat.set(60, 60); world.water.material.needsUpdate = true;
 
 /* ---------- post ---------- */
 const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+rt.depthTexture = new THREE.DepthTexture(1, 1);   // the scene's depth, kept for the ambient occlusion below
 const composer = new EffectComposer(R, rt);
+/* ambient occlusion: corners, the foot of walls, the gaps under cars and between rubble darken the way they do in real light. Worked out at
+   half resolution from the depth buffer alone (no second render of the scene), then smoothed without bleeding across edges, and laid
+   over the scene before the hands and gun are drawn */
+class AOPass extends Pass {
+  constructor() {
+    super(); this.needsSwap = true; this.rtAO = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }); this.samples = 10;
+    const common = `uniform sampler2D tDepth; uniform mat4 uPI; uniform vec2 uRes;
+      vec3 vpos(vec2 uv) { float d = texture2D(tDepth, uv).x; vec4 p = uPI * vec4(uv * 2. - 1., d * 2. - 1., 1.); return p.xyz / p.w; }`;
+    this.gen = new FullScreenQuad(new THREE.ShaderMaterial({ defines: { N: 10 },
+      uniforms: { tDepth: { value: null }, uPI: { value: new THREE.Matrix4() }, uP11: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uR: { value: 1.1 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: common + `uniform float uP11, uR; varying vec2 vUv;
+        void main() {
+          float d = texture2D(tDepth, vUv).x; if (d >= .99999) { gl_FragColor = vec4(1.); return; }
+          vec3 P = vpos(vUv), n = normalize(cross(dFdx(P), dFdy(P)));
+          float rpx = clamp(uR * uP11 * .5 * uRes.y / -P.z, 3., 90.), ang = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832, occ = 0.;
+          for (int i = 0; i < N; i++) { float t = (float(i) + .5) / float(N), a = ang + float(i) * 2.39996;
+            vec2 o = vec2(cos(a), sin(a)) * rpx * t / uRes; vec3 v = vpos(vUv + o) - P; float vv = dot(v, v);
+            occ += max(0., dot(v, n) + P.z * .002) / (vv + .02) * smoothstep(uR * uR * 4., uR * uR, vv); }
+          gl_FragColor = vec4(vec3(clamp(1. - occ * 2.2 / float(N), 0., 1.)), 1.); }` }));
+    this.mix = new FullScreenQuad(new THREE.ShaderMaterial({
+      uniforms: { tDiffuse: { value: null }, tAO: { value: null }, tDepth: { value: null }, uPI: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) }, uK: { value: .75 } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: common + `uniform sampler2D tDiffuse, tAO; uniform float uK; varying vec2 vUv;
+        void main() {
+          vec4 c = texture2D(tDiffuse, vUv); float d0 = -vpos(vUv).z, ws = 0., ao = 0.;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 uv = vUv + vec2(float(x), float(y)) * 2.5 / uRes;   // smoothed, but only across the same surface
+            float w = exp(-abs(-vpos(uv).z - d0) / (d0 * .035 + .05)) * (1. - .2 * float(abs(x) + abs(y))); ao += texture2D(tAO, uv).r * w; ws += w; }
+          ao = ws > 0. ? ao / ws : 1.; gl_FragColor = vec4(c.rgb * mix(1., ao, uK), c.a); }` }));
+  }
+  setSize(w, h) { this.rtAO.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1)); this.gen.material.uniforms.uRes.value.set(Math.max(1, w >> 1), Math.max(1, h >> 1)); this.mix.material.uniforms.uRes.value.set(w, h); }
+  render(renderer, writeBuffer, readBuffer) {
+    const G = this.gen.material, M = this.mix.material; cam.updateMatrixWorld();
+    G.uniforms.tDepth.value = M.uniforms.tDepth.value = readBuffer.depthTexture; G.uniforms.uPI.value.copy(cam.projectionMatrixInverse); M.uniforms.uPI.value.copy(cam.projectionMatrixInverse); G.uniforms.uP11.value = cam.projectionMatrix.elements[5];
+    if (G.defines.N !== this.samples) { G.defines.N = this.samples; G.needsUpdate = true; }
+    renderer.setRenderTarget(this.rtAO); this.gen.render(renderer);
+    M.uniforms.tDiffuse.value = readBuffer.texture; M.uniforms.tAO.value = this.rtAO.texture; renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer); this.mix.render(renderer);
+  }
+}
+const aoPass = new AOPass();
 // the hands and gun are drawn with their own, narrower lens (as shooters do), so they keep natural proportions at any world zoom
 const vmCam = new THREE.PerspectiveCamera(54, 1, .01, 10); vmCam.rotation.order = 'YXZ';
 const vmPass = new RenderPass(vmScene, vmCam); vmPass.clear = false; vmPass.clearDepth = true;
@@ -146,14 +188,14 @@ const sunV = new THREE.Vector3(), camF = new THREE.Vector3();
 // a blast in view throws a ripple across the screen; bullets cracking past pull the colour and the edges in (suppression)
 const shockV = new THREE.Vector3(); let shockT = 9, shockA = 0;
 function shockAt(P, d0, maxD) { if (!(d0 < maxD)) return; shockV.set(P.x, P.y || 0, P.z).project(cam); if (!Number.isFinite(shockV.x + shockV.y)) return; if (shockV.z > 1 || Math.abs(shockV.x) > 1.3 || Math.abs(shockV.y) > 1.3) return; grade.uniforms.uShock.value.set(shockV.x * .5 + .5, shockV.y * .5 + .5, 0); shockT = 0; shockA = Math.pow(Math.max(0, 1 - d0 / maxD), .7); }
-composer.addPass(new RenderPass(scene, cam)); composer.addPass(vmPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(grade);
+composer.addPass(new RenderPass(scene, cam)); composer.addPass(aoPass); composer.addPass(vmPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(grade);
 const QUAL = { high: { pr: Math.min(devicePixelRatio, 1.5), sh: 4096, post: true, grass: 36000, shN: 1 }, mid: { pr: 1, sh: 2048, post: true, grass: 20000, shN: 2 }, low: { pr: .85, sh: 1024, post: false, grass: 8000, shN: 3 } };
 let dynPR = 1, ftAvg = 16, ftT = 0, frameN = 0, slowN = 0;
 R.shadowMap.autoUpdate = false;
 let Q = QUAL.mid;
 function resize() { R.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight); cam.aspect = vmCam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); vmCam.updateProjectionMatrix(); }
 function applyQuality(k) {
-  Q = QUAL[k] || QUAL.mid; dynPR = 1; document.body.classList.toggle('lite', Q !== QUAL.high); R.setPixelRatio(Q.pr); composer.setPixelRatio(Q.pr); resize(); if (world.war.setQuality) world.war.setQuality(k);
+  Q = QUAL[k] || QUAL.mid; dynPR = 1; aoPass.samples = Q === QUAL.high ? 12 : 7; document.body.classList.toggle('lite', Q !== QUAL.high); R.setPixelRatio(Q.pr); composer.setPixelRatio(Q.pr); resize(); if (world.war.setQuality) world.war.setQuality(k);
   sun.shadow.mapSize.set(Q.sh, Q.sh); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
   world.blade.instanceCount = Math.min(Q.grass, world.GMAX);
 }
@@ -2326,7 +2368,7 @@ function gotNet(ns) {
 }
 // connect both ways at once: the Claude room (signed-in viewers) and direct P2P (public link, the GitHub page)
 say('실시간 연결 준비 중…');
-import('./net.js?v=12121247').then(m => {
+import('./net.js?v=12121303').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '실시간 연결을 쓸 수 없어요. 혼자 연습만 가능해요.'; };
