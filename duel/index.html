@@ -99,7 +99,7 @@ details.more[open] summary::after{content:"–"}
       <h1 class="big">Duel<br><em>Field</em></h1>
       <p class="ko">듀얼 필드</p>
     </div>
-    <p class="lead">불타는 도심 대로의 팀 시가전. 2분마다 전투기가 날아와 미사일을 퍼붓는다. 같은 방 코드로 들어오면 레드·블루 팀으로 번갈아 나뉘고, 먼저 100킬을 딴 팀이 이긴다.</p>
+    <p class="lead">불타는 도심 대로의 배그 스타일 전술 시가전. 분대 AI 또는 같은 방 코드로 들어온 친구들과 교전하고, 차량 드리프트·부스터와 보급 무기를 활용해 먼저 100킬을 달성하라.</p>
     <div class="fields">
       <div class="row">
         <div class="field"><label class="lbl" for="nick">콜사인</label><input id="nick" type="text" maxlength="12" autocomplete="off"></div>
@@ -107,55 +107,68 @@ details.more[open] summary::after{content:"–"}
       </div>
       <div class="sw hide" id="sw"></div>
       <div class="row">
-        <div class="field"><label class="lbl" for="sens">마우스 감도</label><div class="sens"><input id="sens" type="range" min="8" max="50" value="22"><span id="sensv">22</span></div></div>
-        <div class="field"><label class="lbl" for="qual">그래픽</label><select id="qual"><option value="high">높음</option><option value="mid" selected>보통</option><option value="low">낮음 (빠름)</option></select></div>
+        <div class="field"><label class="lbl" for="bots">솔로 / AI 전장</label><select id="bots"><option value="battle" selected>5 vs 5 분대 시가전</option><option value="intense">8 vs 8 대규모 전면전</option><option value="off">끔 (표적 연습)</option></select></div>
+        <div class="field"><label class="lbl" for="bdiff">AI 난이도</label><select id="bdiff"><option value="easy">신병 (쉬움)</option><option value="normal" selected>정규군 (보통)</option><option value="hard">특수부대 (어려움)</option></select></div>
       </div>
-      <div class="field"><label class="lbl" for="tod">시간대</label><select id="tod"><option value="night" selected>밤 · 불타는 도시와 조명탄</option><option value="day">해 질 녘 · 연기 낀 노을</option></select></div>
+      <div class="row">
+        <div class="field"><label class="lbl" for="sens">마우스 감도</label><div class="sens"><input id="sens" type="range" min="8" max="50" value="22"><span id="sensv">22</span></div></div>
+        <div class="field"><label class="lbl" for="vol">마스터 볼륨</label><div class="sens"><input id="vol" type="range" min="0" max="100" value="85"><span id="volv">85</span></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><label class="lbl" for="qual">그래픽</label><select id="qual"><option value="high">높음 (SSAO·블룸)</option><option value="mid" selected>보통</option><option value="low">낮음 (고프레임)</option></select></div>
+        <div class="field"><label class="lbl" for="tod">시간대 · 날씨</label><select id="tod"><option value="night" selected>밤 · 불타는 도시와 조명탄</option><option value="storm">폭풍우 · 폭우와 천둥번개</option><option value="day">해 질 녘 · 연기 낀 노을</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label class="lbl" for="deploy">전장 투입 방식</label><select id="deploy"><option value="first" selected>첫 출격 낙하산 (부활 Space)</option><option value="air">항상 상공 낙하산 강하</option><option value="ground">항상 지상 즉시 투입</option></select></div>
+        <div class="field"><label class="lbl">신규 전술 기동</label><input type="text" value="Shift+C 슬라이딩 · I 총기검수" readonly style="opacity:.75;font-size:13px;pointer-events:none"></div>
+      </div>
     </div>
     <button class="go" id="join" disabled>불러오는 중…</button>
     <div class="net"><span class="dot" id="ndot"></span><span id="ntext">실시간 연결 확인 중…</span></div>
-    <a id="ghlink" class="hide" href="https://sdy0326.github.io/duel/" target="_blank" rel="noopener">여기는 Claude 안이라 친구들과 연결이 안 돼요. 출격하면 모두가 모이는 주소(sdy0326.github.io/duel)로 방 코드 그대로 열려요.</a>
-    <a id="here" class="hide" href="#">그냥 여기서 하기 (Claude 로그인한 사람끼리만)</a>
+    <a id="ghlink" class="hide" href="https://sdy0326.github.io/duel/" target="_blank" rel="noopener">새 창에서 열기 (sdy0326.github.io/duel)</a>
+    <a id="here" class="hide" href="#">현재 창에서 바로 시작</a>
     <ul id="others"></ul>
     <details class="more">
-      <summary class="lbl">조작법</summary>
+      <summary class="lbl">전술 조작법 (PUBG 스타일)</summary>
       <div class="keys">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>이동 · <kbd>Shift</kbd> 달리기 · <kbd>Space</kbd> 점프 (난간·창틀·차 앞에서는 뛰어넘기)</span>
-        <div><kbd>C</kbd><kbd>Z</kbd></div><span>앉기 · 엎드리기</span>
-        <div><kbd>좌클릭</kbd></div><span>사격 · <kbd>우클릭</kbd>/<kbd>F</kbd> 조준 · 조준 중 <kbd>Shift</kbd> 숨 참기</span>
-        <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd></div><span>저격 소총 · 권총 · 칼 · 수류탄(부활마다 3개, 팀도 다쳐요) · 휠/<kbd>Q</kbd>로 바꾸기</span>
-        <div><kbd>R</kbd></div><span>재장전</span>
-        <div><kbd>E</kbd></div><span>차 타기·내리기 · <kbd>F</kbd> 조수석 · 운전 <kbd>W</kbd><kbd>S</kbd><kbd>A</kbd><kbd>D</kbd> · <kbd>Space</kbd> 브레이크</span>
-        <div><kbd>G</kbd></div><span>핑 · 우리 팀에게만 위치나 적을 표시 (거리 표시)</span>
-        <div><kbd>Tab</kbd></div><span>점수판 (누르고 있는 동안)</span>
-        <div><kbd>Esc</kbd></div><span>일시정지 (게임은 계속 진행돼요)</span>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>이동 · <kbd>Shift</kbd> 질주 · <kbd>Shift+C</kbd> 전술 슬라이딩 · <kbd>Space</kbd> 점프 / 파쿠르 / 낙하산 부활</span>
+        <div><kbd>Q</kbd><kbd>E</kbd></div><span>좌 / 우 빼꼼 기울이기(Lean) · <kbd>C</kbd> 앉기 · <kbd>Z</kbd> 엎드리기 · <kbd>I</kbd> 총기 살펴보기</span>
+        <div><kbd>좌클릭</kbd></div><span>사격 · <kbd>우클릭</kbd> 정조준(ADS) · 스코프 중 <kbd>휠</kbd> 4x/8x 배율 · <kbd>Shift</kbd> 숨 참기</span>
+        <div><kbd>1</kbd>~<kbd>7</kbd></div><span>1 M416(<kbd>B</kbd> 단발/연사) · 2 Kar98k · 3 산탄총 · 4 권총/칼 · 5 수류탄/연막탄 · 6 보급 · 7 드링크</span>
+        <div><kbd>F</kbd></div><span>차량 탑승/하차 · <kbd>Shift</kbd> 터보 부스터 · <kbd>Space</kbd> 드리프트 · <kbd>V</kbd> 1인칭 시점 · <kbd>L</kbd> 라이트 · <kbd>Ctrl+1~4</kbd> 좌석 이동</span>
+        <div><kbd>G</kbd> / <kbd>Tab</kbd></div><span>전술 핑 (분대 AI 지원 요청) · <kbd>Tab</kbd> 실시간 전장 점수판 · <kbd>R</kbd> 재장전</span>
       </div>
     </details>
-    <div class="share">친구 초대: 이 페이지를 공유하고 같은 방 코드를 알려주세요. <claude-share></claude-share><claude-people></claude-people></div>
+    <div class="share">멀티플레이: 친구에게 이 주소와 같은 방 코드를 알려주면 실시간 P2P로 합류합니다.</div>
     <p class="credit">지형·건물 질감과 총 모델은 Poly Haven(CC0), 병사 모델(Swat Guy)과 동작은 Mixamo. 도시는 블렌더로 제작. 소리: 총성 Vincent Sevedge(CC BY 3.0), 발소리·충격음 Kenney·OpenGameArt(CC0), 폭발·충돌·전장·불·사이렌·제트기 녹음 Freesound(CC0: qubodup, derplayer, tommccann, squareal, magnuswaker, NenadSimic, Mr_KeybOred, Henrythetrain, NHMWretched, adrilahan, iainmccurdy, SuperPhat, TheWoodlandNomad, avrahamy, Kneeling, torn.rugged.audio.35), 미니건·화염방사기 녹음 Freesound(CC0: rob762x51, AslakHostaker, Breviceps), 차량 소리 Freesound(CC0: BorekPL, harrisonlace, GiocoSound, Dmitry_mansurev64, JeffPearson, Logicogonist, magnuswaker, squareal, PauliusI, qubodup, colorsCrimsonTears, loganzsound, benjaminpotter), 피격음 Freesound(CC0: u1769092, JonasTisell, Luisa_Sanchez, Pablobd, puppetmaster685719), 공습 사이렌 Poligonstudio, 수류탄 핀·던지기 loganzsound·Avreliy, 폭발 잔해·폭음 Kinoton·Bratish·Briarheart02(Freesound CC0), 구급상자·보급상자 모델 Quaternius(CC0), 불 애니메이션 Mikodrak(CC0, OpenGameArt).</p>
   </aside>
-  <div class="brief"><div><span class="lbl">모드</span><b>RED VS BLUE</b></div><div><span class="lbl">목표</span><b>100 KILLS</b></div><div><span class="lbl">장비</span><b>소총 · 권총 · 칼 · 수류탄 · 차량</b></div></div>
+  <div class="brief"><div><span class="lbl">모드</span><b>SQUAD WARFARE</b></div><div><span class="lbl">목표</span><b>100 KILLS</b></div><div><span class="lbl">무장</span><b>M416 · Kar98k · S1897 · 연막 · 부스터 차량</b></div></div>
 </div>
 
 <style>
 /* ---------- in-game HUD ---------- */
 #hud{position:fixed;inset:0;pointer-events:none;z-index:10;font-family:"Noto Sans KR",sans-serif}
 .panel{background:linear-gradient(180deg,rgba(12,14,17,.62),rgba(12,14,17,.44));border:1px solid var(--line);border-radius:10px;backdrop-filter:blur(8px)}
-#mmw{position:absolute;left:18px;top:18px;width:176px;height:176px;padding:3px;border-radius:14px}
-#mm{width:170px;height:170px;display:block;border-radius:11px}
-#mmw .n{position:absolute;top:6px;left:50%;transform:translateX(-50%);font:700 11px "Barlow Condensed";letter-spacing:.1em;color:var(--amb)}
-#score{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:2px;white-space:nowrap}
-#score .side{display:flex;align-items:center;gap:12px;padding:6px 16px;background:rgba(12,14,17,.6);backdrop-filter:blur(8px)}
+#mmw{position:absolute;left:18px;top:18px;width:192px;height:192px;padding:3px;border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+#mm{width:186px;height:186px;display:block;border-radius:11px}
+#mmw .n{position:absolute;top:6px;left:50%;transform:translateX(-50%);font:700 11px "Barlow Condensed";letter-spacing:.1em;color:var(--amb);text-shadow:0 1px 3px #000}
+#mmcoords{position:absolute;bottom:6px;right:10px;font:600 10px "Barlow Condensed";letter-spacing:.1em;color:rgba(243,241,236,.7);text-shadow:0 1px 2px #000}
+/* PUBG top tactical compass */
+#compw{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:min(440px,54vw);display:grid;justify-items:center;gap:2px}
+#comp{width:100%;height:28px;display:block;border-radius:6px;background:linear-gradient(90deg,transparent,rgba(10,12,15,.62) 16%,rgba(10,12,15,.62) 84%,transparent)}
+#compdeg{font:700 12px/1 "Barlow Condensed";letter-spacing:.12em;color:var(--amb);text-shadow:0 1px 4px #000}
+#score{position:absolute;top:58px;left:50%;transform:translateX(-50%);display:flex;align-items:stretch;gap:2px;white-space:nowrap}
+#score .side{display:flex;align-items:center;gap:10px;padding:4px 14px;background:rgba(12,14,17,.6);backdrop-filter:blur(8px)}
 #score .me{border-radius:10px 0 0 10px;border-left:3px solid var(--mc,var(--me))}
 #score .op{border-radius:0 10px 10px 0;border-right:3px solid var(--oc,var(--hot))}
-#score .n{font-size:13px;color:var(--dim);max-width:110px;overflow:hidden;text-overflow:ellipsis}
-#score .k{font-size:38px;line-height:1;min-width:26px;text-align:center}
+#score .n{font-size:12px;color:var(--dim);max-width:110px;overflow:hidden;text-overflow:ellipsis}
+#score .k{font-size:30px;line-height:1;min-width:26px;text-align:center}
 #score[data-mine="0"] .me,#score[data-mine="1"] .op{background:rgba(12,14,17,.82);box-shadow:inset 0 -2px 0 currentColor}
 #score[data-mine="0"] .me{color:var(--mc)}#score[data-mine="1"] .op{color:var(--oc)}
-#score .mid{display:grid;place-items:center;padding:0 12px;background:rgba(12,14,17,.75)}
-#score .vs{font:700 13px "Barlow Condensed";color:var(--faint);letter-spacing:.1em}
+#score .mid{display:grid;place-items:center;padding:0 10px;background:rgba(12,14,17,.75)}
+#score .vs{font:700 12px "Barlow Condensed";color:var(--faint);letter-spacing:.1em}
 #score .goal{font:600 9px "Barlow Condensed";color:var(--amb);letter-spacing:.16em}
-#status{position:absolute;top:78px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--dim);background:rgba(12,14,17,.55);padding:5px 14px;border-radius:999px;white-space:nowrap;backdrop-filter:blur(6px)}
+#status{position:absolute;top:106px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--dim);background:rgba(12,14,17,.55);padding:4px 13px;border-radius:999px;white-space:nowrap;backdrop-filter:blur(6px)}
 #feed{position:absolute;right:18px;top:18px;display:grid;gap:5px;justify-items:end;max-width:42vw}
 #feed div{background:rgba(12,14,17,.62);padding:5px 12px 5px 10px;border-radius:6px;font-size:13px;border-left:3px solid var(--faint);transition:opacity .5s;backdrop-filter:blur(6px);animation:slin .25s ease-out}
 body.lite .panel,body.lite #score .side,body.lite #status,body.lite #feed div{backdrop-filter:none}
@@ -163,23 +176,42 @@ body.lite .panel{background:linear-gradient(180deg,rgba(12,14,17,.74),rgba(12,14
 body.lite #score .side,body.lite #status,body.lite #feed div{background:rgba(12,14,17,.72)}
 @keyframes slin{from{transform:translateX(16px);opacity:0}}
 #feed .k{border-left-color:var(--amb)}#feed .x{border-left-color:var(--hot)}
-#hp{position:absolute;left:18px;bottom:18px;width:min(300px,42vw);padding:12px 16px 12px}
-#hp .top{display:flex;align-items:baseline;gap:10px}
-#hp .v{font-size:46px;line-height:.9}
-#hp .bar{position:relative;height:8px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden;margin-top:9px}
+#hp{position:absolute;left:18px;bottom:18px;width:min(266px,28vw);padding:11px 14px 11px}
+#hp .top{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+#hp .v{font-size:44px;line-height:.9}
+#boostwrap{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;height:5px;margin-top:8px}
+#boostwrap b{background:rgba(255,255,255,.08);border-radius:1px;overflow:hidden;display:block}
+#boostwrap b i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#ffb020,#ffe074);box-shadow:0 0 8px rgba(255,176,32,.6);transition:width .15s}
+#armorwrap{height:4px;background:rgba(255,255,255,.06);border-radius:1px;overflow:hidden;margin-top:4px}
+#armorwrap.hide{display:none}
+#armorb{display:block;height:100%;width:0%;background:linear-gradient(90deg,#3dd6c6,#67b7ff);transition:width .15s}
+#hp .bar{position:relative;height:10px;background:rgba(255,255,255,.09);border-radius:2px;overflow:hidden;margin-top:5px}
 #hp .bar i{display:block;height:100%;width:100%;background:var(--ink);transition:width .15s,background .2s}
 #hp .bar::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(10% - 2px),rgba(12,14,17,.9) calc(10% - 2px) 10%)}
-#hp small{display:block;margin-top:7px;font-size:12px;color:var(--dim)}
-#ammo{position:absolute;right:18px;bottom:18px;padding:12px 16px;text-align:right;min-width:200px}
+#hp small{display:flex;justify-content:space-between;margin-top:7px;font-size:12px;color:var(--dim)}
+#ammo{position:absolute;right:18px;bottom:18px;padding:11px 14px;text-align:right;min-width:212px}
+#ammo .wh{display:flex;justify-content:flex-end;align-items:center;gap:8px}
+#fmode{font:700 10px/1 "Barlow Condensed";letter-spacing:.14em;padding:3px 6px;border-radius:4px;background:rgba(255,176,32,.18);border:1px solid rgba(255,176,32,.5);color:var(--amb)}
+#fmode.hide{display:none}
 #ammo .v{display:flex;justify-content:flex-end;align-items:baseline;gap:6px;margin-top:4px}
 #amv{font-size:52px;line-height:.85}
 #amh{font:600 20px "Barlow Condensed";color:var(--faint)}
-#pips{display:flex;justify-content:flex-end;gap:3px;margin-top:8px}
-#pips i{width:6px;height:14px;border-radius:1px;background:var(--amb)}
+#pips{display:flex;justify-content:flex-end;gap:2.5px;margin-top:8px;flex-wrap:wrap;max-width:230px;margin-left:auto}
+#pips i{width:5px;height:12px;border-radius:1px;background:var(--amb)}
 #pips i.e{background:rgba(255,255,255,.14)}
 #pips.p i{width:4px;height:11px}
-#pips.n i{width:12px;height:12px;border-radius:50%;background:#7d8a52}#pips.n i.e{background:rgba(255,255,255,.14)}
+#pips.ar i{width:3.5px;height:10px}
+#pips.n i{width:11px;height:11px;border-radius:50%;background:#7d8a52}#pips.n i.e{background:rgba(255,255,255,.14)}
 #ammo small{display:block;margin-top:7px;font-size:12px;color:var(--dim)}
+/* PUBG tactical weapon slot bar */
+#wbar{position:absolute;right:18px;bottom:148px;display:flex;gap:5px;align-items:stretch}
+#wbar .ws{display:grid;gap:2px;padding:5px 9px;border-radius:7px;background:rgba(12,14,17,.54);border:1px solid var(--line);min-width:54px;text-align:left;transition:border-color .12s,background .12s,transform .12s}
+#wbar .ws b{font:700 11px/1 "Barlow Condensed";color:var(--faint);letter-spacing:.08em}
+#wbar .ws span{font:700 12px/1.15 "Noto Sans KR",sans-serif;color:var(--dim);white-space:nowrap}
+#wbar .ws.on{background:rgba(255,176,32,.16);border-color:var(--amb);transform:translateY(-2px)}
+#wbar .ws.on b{color:var(--amb)}#wbar .ws.on span{color:#fff}
+#wbar .ws.dim{opacity:.36}
+#cast{position:absolute;left:50%;top:57%;transform:translate(-50%,-50%);padding:8px 16px;border-radius:999px;background:rgba(12,14,17,.82);border:1px solid var(--amb);font:700 14px "Noto Sans KR",sans-serif;color:var(--amb);box-shadow:0 8px 24px rgba(0,0,0,.45)}
 /* crosshair: four ticks that open with movement, and a dot */
 #cross{position:absolute;left:50%;top:50%;width:0;height:0;transition:opacity .1s}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45)}
@@ -226,21 +258,36 @@ body.lite #score .side,body.lite #status,body.lite #feed div{background:rgba(12,
 #vig{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,15,8,.55));opacity:0;transition:opacity .25s}
 #ddir{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0;transition:opacity .6s}
 #ddir i{position:absolute;left:-32px;top:-130px;width:64px;height:18px;border-radius:50% 50% 0 0;border-top:5px solid var(--hot);filter:drop-shadow(0 0 6px var(--hot))}
-#scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0,transparent min(41vw,41vh),rgba(0,0,0,.6) min(42vw,42vh),#000 min(45vw,45vh))}
-#scope i,#scope b{position:absolute;background:rgba(0,0,0,.85);box-shadow:0 0 0 .5px rgba(255,255,255,.22)}
-#scope em,#adsdot{position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:#d8342a;box-shadow:0 0 0 1px rgba(0,0,0,.55)}
-#adsdot{opacity:0;pointer-events:none}#scope i{left:0;right:0;top:50%;height:1.5px;margin-top:-.75px}#scope b{top:0;bottom:0;left:50%;width:1.5px;margin-left:-.75px}
+#scope{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at center,transparent 0,transparent min(40.5vw,40.5vh),rgba(18,22,26,.75) min(41.2vw,41.2vh),#050608 min(44vw,44vh));display:grid;place-items:center}
+#scope svg{width:min(82vw,82vh);height:min(82vw,82vh);overflow:visible}
+#scinfo{position:absolute;top:calc(50% - min(36vw,36vh));left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:center;font:700 14px "Barlow Condensed";letter-spacing:.14em;color:rgba(255,110,90,.92);text-shadow:0 0 8px rgba(255,60,40,.5)}
+#scbreath{width:84px;height:5px;background:rgba(255,255,255,.14);border-radius:3px;overflow:hidden}
+#scbreath i{display:block;height:100%;width:100%;background:#7ee08a;transition:width .08s}
+#adsdot{position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px 0 0 -1.5px;border-radius:50%;background:#d8342a;box-shadow:0 0 0 1px rgba(0,0,0,.55);opacity:0;pointer-events:none}
 #msg{position:absolute;left:50%;top:58%;transform:translateX(-50%);font-size:30px;text-align:center;text-shadow:0 2px 12px rgba(0,0,0,.8);white-space:nowrap}
-/* vehicle */
-#veh{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:grid;justify-items:center;gap:6px;padding:10px 22px 10px;text-align:center}
+/* PUBG vehicle dashboard */
+#veh{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:grid;justify-items:center;gap:5px;padding:10px 16px 9px;text-align:center;min-width:260px;max-width:40vw}
+#veh .vtop{display:flex;align-items:center;gap:14px}
 #veh .spd{display:flex;align-items:baseline;gap:6px}
 #vspd{font-size:46px;line-height:.9}
 #veh .spd small{font:600 13px "Barlow Condensed";color:var(--faint);letter-spacing:.1em}
-#veh .vbar{width:180px;height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
-#veh .vbar i{display:block;height:100%;width:100%;background:var(--ok);transition:width .2s,background .2s}
-#veh>small{font-size:12px;color:var(--dim)}
+#vgear{font:700 18px/1 "Barlow Condensed";padding:4px 8px;border-radius:5px;background:rgba(255,176,32,.18);border:1px solid rgba(255,176,32,.45);color:var(--amb);min-width:30px}
+#vlight{font:700 11px/1 "Barlow Condensed";letter-spacing:.1em;padding:4px 7px;border-radius:5px;background:rgba(255,255,255,.06);color:var(--faint);border:1px solid var(--line)}
+#vlight.on{background:rgba(255,240,180,.18);color:#ffe9a8;border-color:rgba(255,235,160,.55);box-shadow:0 0 10px rgba(255,220,120,.25)}
+#vseats{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:5px;background:rgba(255,255,255,.05);border:1px solid var(--line)}
+#vseats i{width:11px;height:11px;border-radius:2px;background:rgba(255,255,255,.14);display:block}
+#vseats i.me{background:var(--amb);box-shadow:0 0 6px var(--amb)}
+#vseats i.occ{background:var(--me)}
+#vtires{display:grid;grid-template-columns:1fr 1fr;gap:4px 7px;padding:3px 4px;border-radius:5px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+#vtires i{width:5px;height:11px;border-radius:2px;background:var(--ok);display:block;transition:background .15s,opacity .15s}
+#vtires i.pop{background:var(--hot);box-shadow:0 0 7px var(--hot);animation:pulse .55s ease-in-out infinite}
+#veh .vbars{width:220px;display:grid;gap:4px}
+#veh .vbar{width:100%;height:5px;background:rgba(255,255,255,.1);border-radius:3px;overflow:hidden}
+#veh .vbar i{display:block;height:100%;width:100%;background:var(--ok);transition:width .15s,background .2s}
+#veh .vbar.bst i{background:linear-gradient(90deg,#3dd6c6,#ffb020);transition:width .08s}
+#veh>small{font-size:10.5px;color:var(--dim);white-space:nowrap}
 #vhint{position:absolute;left:50%;top:calc(50% + 56px);transform:translateX(-50%);display:flex;gap:8px;align-items:center;padding:7px 14px 7px 8px;font-size:14px;font-weight:700;border-radius:999px}
-#raid{position:absolute;top:116px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 10px;border-radius:10px;background:rgba(120,12,8,.72);border:1px solid rgba(255,80,60,.6);box-shadow:0 0 30px rgba(255,40,20,.35);animation:rpulse 1s ease-in-out infinite;white-space:nowrap}
+#raid{position:absolute;top:138px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:8px 16px 8px 10px;border-radius:10px;background:rgba(120,12,8,.72);border:1px solid rgba(255,80,60,.6);box-shadow:0 0 30px rgba(255,40,20,.35);animation:rpulse 1s ease-in-out infinite;white-space:nowrap}
 #raid .ic{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#ff4d3d;color:#1a0503;font:900 20px "Barlow Condensed"}
 #raid b{display:block;font:900 16px "Noto Sans KR";letter-spacing:.08em}#raid small{font-size:11px;color:rgba(255,230,220,.8)}
 #raidt{font-size:34px;line-height:1;min-width:30px;text-align:center}
@@ -262,9 +309,34 @@ body.lite #score .side,body.lite #status,body.lite #feed div{background:rgba(12,
 @media(max-width:600px){#mmw{width:126px;height:126px}#mm{width:120px;height:120px}#score .k{font-size:28px}#status{top:66px;font-size:12px}#hp .v,#amv{font-size:36px}}
 </style>
 <div id="hud" class="hide">
-  <div id="scope"><i></i><b></b><em></em></div><div id="adsdot"></div>
+  <div id="scope">
+    <div id="scinfo"><span id="sczoom">8.0× MIL-DOT</span><div id="scbreath"><i id="scbi"></i></div></div>
+    <svg viewBox="-200 -200 400 400" aria-hidden="true">
+      <circle cx="0" cy="0" r="194" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="1.2"/>
+      <line x1="-195" y1="0" x2="-12" y2="0" stroke="rgba(10,12,14,.9)" stroke-width="1.3"/>
+      <line x1="12" y1="0" x2="195" y2="0" stroke="rgba(10,12,14,.9)" stroke-width="1.3"/>
+      <line x1="0" y1="-195" x2="0" y2="-12" stroke="rgba(10,12,14,.9)" stroke-width="1.3"/>
+      <line x1="0" y1="12" x2="0" y2="195" stroke="rgba(10,12,14,.9)" stroke-width="1.3"/>
+      <line x1="-195" y1="0" x2="-75" y2="0" stroke="rgba(10,12,14,.95)" stroke-width="3.2"/>
+      <line x1="75" y1="0" x2="195" y2="0" stroke="rgba(10,12,14,.95)" stroke-width="3.2"/>
+      <line x1="0" y1="85" x2="0" y2="195" stroke="rgba(10,12,14,.95)" stroke-width="3.2"/>
+      <g stroke="rgba(15,18,20,.9)" stroke-width="1.2">
+        <line x1="-60" y1="-4" x2="-60" y2="4"/><line x1="-45" y1="-3" x2="-45" y2="3"/><line x1="-30" y1="-4" x2="-30" y2="4"/><line x1="-15" y1="-3" x2="-15" y2="3"/>
+        <line x1="15" y1="-3" x2="15" y2="3"/><line x1="30" y1="-4" x2="30" y2="4"/><line x1="45" y1="-3" x2="45" y2="3"/><line x1="60" y1="-4" x2="60" y2="4"/>
+        <line x1="-5" y1="20" x2="5" y2="20"/><line x1="-8" y1="38" x2="8" y2="38"/><line x1="-11" y1="58" x2="11" y2="58"/><line x1="-14" y1="80" x2="14" y2="80"/>
+      </g>
+      <polyline points="-5,4 0,0 5,4" fill="none" stroke="#ff3b2f" stroke-width="1.8"/>
+      <circle cx="0" cy="0" r="1.6" fill="#ff3b2f"/>
+      <path d="M-130,130 L-75,130 M-130,130 Q-105,126 -75,98" fill="none" stroke="rgba(255,80,60,.55)" stroke-width="1.1"/>
+      <text x="12" y="23" fill="rgba(255,90,70,.75)" font-size="8" font-family="Barlow Condensed,sans-serif">2</text>
+      <text x="15" y="41" fill="rgba(255,90,70,.75)" font-size="8" font-family="Barlow Condensed,sans-serif">4</text>
+      <text x="18" y="61" fill="rgba(255,90,70,.75)" font-size="8" font-family="Barlow Condensed,sans-serif">6</text>
+    </svg>
+  </div>
+  <div id="adsdot"></div>
   <div id="vig"></div><div id="burnfx"></div>
-  <div id="mmw" class="panel"><canvas id="mm" width="168" height="168"></canvas><span class="n">N</span></div>
+  <div id="mmw" class="panel"><canvas id="mm" width="186" height="186"></canvas><span class="n">N</span><span id="mmcoords">C3</span></div>
+  <div id="compw"><canvas id="comp" width="440" height="28"></canvas><span id="compdeg">0° N</span></div>
   <div id="score"><div class="side me"><span class="n" id="sMeN">나</span><span class="k big" id="sMeK">0</span></div><div class="mid"><span class="vs">VS</span><span class="goal" id="goal">FIRST TO 100</span></div><div class="side op"><span class="k big" id="sOpK">0</span><span class="n" id="sOpN">상대</span></div></div>
   <div id="status"></div>
   <div id="feed"></div>
@@ -275,24 +347,65 @@ body.lite #score .side,body.lite #status,body.lite #feed div{background:rgba(12,
   <div id="kc"><b>✕</b><span><small>ELIMINATED</small><span id="kcn"></span></span></div>
   <div id="ddir"><i></i></div>
   <div id="msg" class="big"></div>
-  <div id="hp" class="panel"><div class="top"><span class="lbl">Health</span></div><div class="v big" id="hpv">100</div><div class="bar"><i id="hpb"></i></div><small id="stn">서 있음</small></div>
-  <div id="ammo" class="panel"><span class="lbl" id="wname">저격 소총</span><div class="v"><span class="big" id="amv">5</span><span id="amh">/ 5</span></div><div id="pips"></div><small id="amk"></small></div>
-  <div id="veh" class="panel hide"><div class="spd"><span class="big" id="vspd">0</span><small>KM/H</small></div><div class="vbar"><i id="vhp"></i></div><small><kbd>W</kbd><kbd>S</kbd> 가속·후진 · <kbd>A</kbd><kbd>D</kbd> 핸들 · <kbd>Space</kbd> 브레이크 · <kbd>H</kbd> 경적 · <kbd>E</kbd> 내리기</small></div>
+  <div id="cast" class="hide"></div>
+  <div id="hp" class="panel">
+    <div class="top"><span class="lbl">Health · Boost</span><span class="lbl" id="armlbl"></span></div>
+    <div class="v big" id="hpv">100</div>
+    <div id="boostwrap"><b><i id="bst0"></i></b><b><i id="bst1"></i></b><b><i id="bst2"></i></b><b><i id="bst3"></i></b></div>
+    <div id="armorwrap" class="hide"><i id="armorb"></i></div>
+    <div class="bar"><i id="hpb"></i></div>
+    <small><span id="stn">서 있음</span><span id="drklbl">드링크 2 (7번)</span></small>
+  </div>
+  <div id="wbar"></div>
+  <div id="ammo" class="panel">
+    <div class="wh"><span id="fmode" class="hide">AUTO</span><span class="lbl" id="wname">M416 돌격소총</span></div>
+    <div class="v"><span class="big" id="amv">30</span><span id="amh">/ 30</span></div>
+    <div id="pips"></div>
+    <small id="amk"></small>
+  </div>
+  <div id="veh" class="panel hide">
+    <div class="vtop">
+      <div id="vseats" title="차량 좌석 (Ctrl+1~4)"><i id="vs0" class="me"></i><i id="vs1"></i><i id="vs2"></i><i id="vs3"></i></div>
+      <div id="vtires" title="4륜 타이어 상태 (피격 시 펑크)"><i id="vt0"></i><i id="vt1"></i><i id="vt2"></i><i id="vt3"></i></div>
+      <div class="spd"><span class="big" id="vspd">0</span><small>KM/H</small></div>
+      <span id="vgear">1</span>
+      <span id="vlight">LIGHT</span>
+    </div>
+    <div class="vbars">
+      <div class="vbar bst" title="터보 부스터 (Shift)"><i id="vboost"></i></div>
+      <div class="vbar" title="차량 내구도"><i id="vhp"></i></div>
+    </div>
+    <small><kbd>Shift</kbd> 부스터 · <kbd>Space</kbd> 드리프트 · <kbd>V</kbd> 1인칭 · <kbd>L</kbd> 라이트 · <kbd>Ctrl+1~4</kbd> 좌석 · <kbd>F</kbd> 하차</small>
+  </div>
   <div id="ann"><b id="annb"></b><small id="anns"></small></div>
-  <div id="raid" class="hide"><span class="ic">!</span><span><b>공습 경보</b><small>어디에 떨어질지 몰라요 · 건물 안이나 엄폐물 뒤로 숨으세요</small></span><span class="big" id="raidt">10</span></div>
+  <div id="raid" class="hide"><span class="ic">!</span><span><b>공습 경보 (RED ZONE)</b><small>미사일 폭격 임박 · 건물 내부나 엄폐물 뒤로 대피하세요</small></span><span class="big" id="raidt">10</span></div>
   <div id="kcam" class="hide"><span class="lbl" id="kct">KILLED BY</span><b id="kcn2"></b><small id="kcw"></small></div>
-  <div id="board" class="hide"><div class="bh"><span class="lbl">SCOREBOARD · 100킬 먼저 딴 팀 승리</span><small id="bdcode"></small></div>
-    <div class="bt"><section id="bd0" class="t0"><header><b>레드</b><span class="ts big">0</span></header><table><thead><tr><th>이름</th><th>킬</th><th>데스</th><th>K/D</th></tr></thead><tbody></tbody></table></section>
-    <section id="bd1" class="t1"><header><b>블루</b><span class="ts big">0</span></header><table><thead><tr><th>이름</th><th>킬</th><th>데스</th><th>K/D</th></tr></thead><tbody></tbody></table></section></div></div>
-  <div id="vhint" class="panel hide"><kbd>E</kbd><span id="vhintt">차 타기</span></div>
+  <div id="board" class="hide"><div class="bh"><span class="lbl">SCOREBOARD · 100킬 먼저 달성한 팀 승리</span><small id="bdcode"></small></div>
+    <div class="bt"><section id="bd0" class="t0"><header><b>레드</b><span class="ts big">0</span></header><table><thead><tr><th>콜사인</th><th>킬</th><th>데스</th><th>K/D</th></tr></thead><tbody></tbody></table></section>
+    <section id="bd1" class="t1"><header><b>블루</b><span class="ts big">0</span></header><table><thead><tr><th>콜사인</th><th>킬</th><th>데스</th><th>K/D</th></tr></thead><tbody></tbody></table></section></div></div>
+  <div id="vhint" class="panel hide"><kbd>F</kbd><span id="vhintt">운전하기</span></div>
 </div>
 
 <div id="pause" class="hide">
   <div class="card">
-    <span class="tag">PAUSED</span>
+    <span class="tag">PAUSED · 전술 설정</span>
     <h2 class="big">일시정지</h2>
-    <p>게임은 계속 진행 중이에요. 상대가 쏠 수 있으니 빨리 돌아가세요.</p>
-    <button class="go" id="resume">계속하기</button>
+    <p>전장은 실시간으로 계속 돌아갑니다. 설정을 바꾸고 즉시 복귀하세요.</p>
+    <div class="fields" style="margin-bottom:16px">
+      <div class="row">
+        <div class="field"><label class="lbl" for="psens">마우스 감도</label><div class="sens"><input id="psens" type="range" min="8" max="50" value="22"><span id="psensv">22</span></div></div>
+        <div class="field"><label class="lbl" for="pvol">마스터 볼륨</label><div class="sens"><input id="pvol" type="range" min="0" max="100" value="85"><span id="pvolv">85</span></div></div>
+      </div>
+      <div class="row">
+        <div class="field"><label class="lbl" for="pbots">AI 전장</label><select id="pbots"><option value="battle">5 vs 5 시가전</option><option value="intense">8 vs 8 전면전</option><option value="off">표적 연습</option></select></div>
+        <div class="field"><label class="lbl" for="pqual">그래픽</label><select id="pqual"><option value="high">높음</option><option value="mid">보통</option><option value="low">낮음</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label class="lbl" for="ptod">시간대 · 날씨</label><select id="ptod"><option value="night">밤 · 조명탄</option><option value="storm">폭풍우 · 천둥번개</option><option value="day">해 질 녘 · 노을</option></select></div>
+        <div class="field"><label class="lbl" for="pdeploy">투입 방식</label><select id="pdeploy"><option value="first">첫 출격 낙하산</option><option value="air">항상 낙하산</option><option value="ground">항상 지상 투입</option></select></div>
+      </div>
+    </div>
+    <button class="go" id="resume">작전 복귀</button>
     <div class="row"><button class="ghost" id="leave">로비로 나가기</button><span></span></div>
   </div>
 </div>
@@ -313,6 +426,6 @@ addEventListener('error',e=>{if(!window.__duelReady)fail('게임을 불러오지
 addEventListener('unhandledrejection',e=>{if(!window.__duelReady)fail('게임을 불러오지 못했어요. 새로고침 해주세요.')});
 }
 </script>
-<script type="module" src="./game.js?v=12121303"></script>
+<script type="module" src="./game.js?v=12151119"></script>
 </body>
 </html>
