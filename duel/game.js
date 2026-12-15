@@ -6,8 +6,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, makeMuzzle3D, makeHelmetMesh, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats, smokeThrownGeo, smokeMat } from './models.js?v=12150920';
-import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12150920';
+import { loadAssets, makeMaterials, makeWeapon, makeSoldier, makeFpBody, makeMuzzle3D, makeHelmetMesh, WEAPONS, DEATHS, noiseData, tex, nadeThrownGeo, nadeMats, smokeThrownGeo, smokeMat } from './models.js?v=12151428';
+import { H, HALF, EDGE, WATER, W, buildWorld, rayWorld, surfaceAt } from './city.js?v=12151428';
 
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -206,21 +206,24 @@ const sunV = new THREE.Vector3(), camF = new THREE.Vector3();
 const shockV = new THREE.Vector3(); let shockT = 9, shockA = 0;
 function shockAt(P, d0, maxD) { if (!(d0 < maxD)) return; shockV.set(P.x, P.y || 0, P.z).project(cam); if (!Number.isFinite(shockV.x + shockV.y)) return; if (shockV.z > 1 || Math.abs(shockV.x) > 1.3 || Math.abs(shockV.y) > 1.3) return; grade.uniforms.uShock.value.set(shockV.x * .5 + .5, shockV.y * .5 + .5, 0); shockT = 0; shockA = Math.pow(Math.max(0, 1 - d0 / maxD), .7); }
 composer.addPass(new RenderPass(scene, cam)); composer.addPass(aoPass); composer.addPass(vmPass); composer.addPass(bloom); composer.addPass(new OutputPass()); composer.addPass(grade);
+// one fixed graphics setting for everyone. Big / high-DPI screens are rendered at a capped pixel count (~1.5 MP, about 1600x900) and scaled up,
+// so a 1440p or 4K monitor costs the same as a laptop; dynamic resolution below quietly trims it further when frames run long
+const PIX_BUDGET = 1.5e6, budgetPR = () => clamp(Math.sqrt(PIX_BUDGET / Math.max(1, innerWidth * innerHeight)), .5, 1);
 const QUAL = {
-  high: { pr: Math.min(devicePixelRatio, 1.4), sh: 3072, post: true, grass: 28000, shN: 1, msaa: 2, ao: true },
-  mid: { pr: 1, sh: 1536, post: true, grass: 13000, shN: 2, msaa: 0, ao: false },
-  low: { pr: .82, sh: 1024, post: false, grass: 5500, shN: 3, msaa: 0, ao: false }
+  mid: { pr: budgetPR(), sh: 2048, post: true, grass: 13000, shN: 2, msaa: 0, ao: false }
 };
+QUAL.high = {}; QUAL.low = {};   // never selected: older code paths compare against these and so always take the balanced branch
 let dynPR = 1, ftAvg = 16, ftT = 0, frameN = 0, slowN = 0;
 R.shadowMap.autoUpdate = false;
 let Q = QUAL.mid;
 function resize() {
+  { const p = budgetPR(); if (Math.abs(p - Q.pr) > .02) { Q.pr = p; R.setPixelRatio(Q.pr * dynPR); composer.setPixelRatio(Q.pr * dynPR); } }
   R.setSize(innerWidth, innerHeight, false); composer.setSize(innerWidth, innerHeight);
   cam.aspect = vmCam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); vmCam.updateProjectionMatrix();
   grade.uniforms.uTexel.value.set(1 / Math.max(1, R.domElement.width), 1 / Math.max(1, R.domElement.height));
 }
-function applyQuality(k) {
-  Q = QUAL[k] || QUAL.mid; dynPR = 1;
+function applyQuality() {
+  const k = 'mid'; Q = QUAL.mid; dynPR = 1; Q.pr = budgetPR();
   aoPass.enabled = !!Q.ao; aoPass.samples = 8; rt.samples = Q.msaa || 0;
   grade.uniforms.uSharp.value = Q === QUAL.low ? 0 : .28;
   document.body.classList.toggle('lite', Q !== QUAL.high); R.setPixelRatio(Q.pr); composer.setPixelRatio(Q.pr); resize();
@@ -349,7 +352,7 @@ function flares(t, dt) {
   if (flare.t > life || flare.p.y < 8) { flare.on = false; flareL.intensity = 0; flareS.visible = false; flare.next = t + 18000 + Math.random() * 20000; }
 }
 
-try { const svT = (JSON.parse(localStorage.getItem('duel-field') || '{}') || {}).tod; applyTOD(svT === 'day' || svT === 'storm' ? svT : 'night'); } catch (e) { applyTOD('night'); }
+try { const sv = JSON.parse(localStorage.getItem('duel-field') || '{}') || {}, svT = sv.wv === 2 ? sv.tod : 'storm'; applyTOD(svT === 'day' || svT === 'night' ? svT : 'storm'); } catch (e) { applyTOD('storm'); }
 
 /* ---------- viewmodel ---------- */
 const vmRoot = new THREE.Group(), vm = new THREE.Group(); vmScene.add(vmRoot); vmRoot.add(vm);
@@ -3711,9 +3714,7 @@ function frame() {
   // keeping up: under ~48 fps the picture is rendered a little smaller (down to 60%), and back up when there is room;
   // still slow at the smallest size -> one graphics step down for this session (the menu shows it and can put it back)
   if (playing && t > ftT) { ftT = t + 3000; const was = dynPR;
-    if (ftAvg > 21 && dynPR > .6) dynPR = Math.max(.6, dynPR - .1); else if (ftAvg < 14.5 && dynPR < 1) dynPR = Math.min(1, dynPR + .05);
-    slowN = ftAvg > 24 && dynPR <= .6 ? slowN + 1 : 0;
-    if (slowN >= 2 && Q !== QUAL.low) { slowN = 0; const k = Q === QUAL.high ? 'mid' : 'low'; $('qual').value = k; applyQuality(k); dynPR = .8; feed('화면이 버벅여서 그래픽을 한 단계 낮췄어요 · 메뉴에서 바꿀 수 있어요', 'x'); }
+    if (ftAvg > 19 && dynPR > .6) dynPR = Math.max(.6, dynPR - .1); else if (ftAvg < 14.5 && dynPR < 1) dynPR = Math.min(1, dynPR + .05);
     if (was !== dynPR) { R.setPixelRatio(Q.pr * dynPR); composer.setPixelRatio(Q.pr * dynPR); resize(); } }
   if (Q.post) composer.render();
   else { R.autoClear = false; R.clear(); R.render(scene, cam); R.clearDepth(); R.render(vmScene, vmCam); R.autoClear = true; }
@@ -3859,8 +3860,9 @@ if (saved.vol !== undefined) $('vol').value = clamp(num(saved.vol, 85), 0, 100);
 if (saved.bots && ['battle', 'intense', 'off'].includes(saved.bots)) $('bots').value = saved.bots;
 if (saved.bdiff && ['easy', 'normal', 'hard'].includes(saved.bdiff)) $('bdiff').value = saved.bdiff;
 botMode = $('bots').value; botDiff = $('bdiff').value;
-if (saved.q && QUAL[saved.q]) $('qual').value = saved.q;
-$('tod').value = saved.tod === 'day' || saved.tod === 'storm' ? saved.tod : 'night';
+// rain is the new default: everyone starts in the storm once (wv 2), after that their own pick sticks
+if (saved.wv !== 2) saved.tod = 'storm';
+$('tod').value = saved.tod === 'day' || saved.tod === 'storm' || saved.tod === 'night' ? saved.tod : 'storm';
 if ($('ptod')) $('ptod').value = $('tod').value;
 if (saved.deploy && ['first', 'air', 'ground'].includes(saved.deploy)) $('deploy').value = saved.deploy;
 deployMode = $('deploy') ? $('deploy').value : 'first';
@@ -3871,7 +3873,7 @@ function savePrefs() {
       n: $('nick').value.trim().slice(0, 12) || myName || '플레이어',
       code: cleanCode($('code').value),
       c: myColor, s: $('sens').value, vol: $('vol').value,
-      q: $('qual').value, tod: $('tod').value, deploy: deployMode,
+      tod: $('tod').value, wv: 2, deploy: deployMode,
       bots: $('bots').value, bdiff: $('bdiff').value
     }));
   } catch (e) {}
@@ -3894,10 +3896,6 @@ const syncVol = v => { $('vol').value = $('pvol').value = v; $('volv').textConte
 $('vol').addEventListener('input', () => syncVol($('vol').value));
 $('pvol').addEventListener('input', () => syncVol($('pvol').value));
 syncVol($('vol').value);
-const syncQual = k => { $('qual').value = $('pqual').value = k; applyQuality(k); savePrefs(); };
-$('qual').addEventListener('change', () => syncQual($('qual').value));
-$('pqual').addEventListener('change', () => syncQual($('pqual').value));
-$('pqual').value = $('qual').value;
 const syncBots = m => {
   $('bots').value = $('pbots').value = m; botMode = m; savePrefs();
   if (playing && !remotes.size) {
@@ -3951,7 +3949,7 @@ function renderOthers() {
   }
 }
 
-applyQuality($('qual').value);
+applyQuality();
 frame();
 window.__duelReady = true;
 $('join').disabled = false; $('join').textContent = '출격하기';
@@ -3964,7 +3962,7 @@ function gotNet(ns) {
   if (playing) { ns.presence({ n: myName, room: code }).catch(() => {}); if (!Rm) doJoin(); } else ns.presence({ n: $('nick').value.slice(0, 12) }).catch(() => {});
 }
 say('실시간 연결 준비 중…');
-import('./net.js?v=12150920').then(m => {
+import('./net.js?v=12151428').then(m => {
   if (!m.combine) throw new Error('old net.js');
   NET = m.combine(myUid); let pending = 2;
   const done = () => { if (--pending === 0 && !NET.size) $('ntext').textContent = '오프라인 모드 · 분대 AI 시가전 바로 플레이 가능'; };

@@ -115,8 +115,7 @@ details.more[open] summary::after{content:"–"}
         <div class="field"><label class="lbl" for="vol">마스터 볼륨</label><div class="sens"><input id="vol" type="range" min="0" max="100" value="85"><span id="volv">85</span></div></div>
       </div>
       <div class="row">
-        <div class="field"><label class="lbl" for="qual">그래픽</label><select id="qual"><option value="high">높음 (SSAO·블룸)</option><option value="mid" selected>보통</option><option value="low">낮음 (고프레임)</option></select></div>
-        <div class="field"><label class="lbl" for="tod">시간대 · 날씨</label><select id="tod"><option value="night" selected>밤 · 불타는 도시와 조명탄</option><option value="storm">폭풍우 · 폭우와 천둥번개</option><option value="day">해 질 녘 · 연기 낀 노을</option></select></div>
+        <div class="field"><label class="lbl" for="tod">시간대 · 날씨</label><select id="tod"><option value="storm" selected>폭풍우 · 폭우와 천둥번개</option><option value="night">밤 · 불타는 도시와 조명탄</option><option value="day">해 질 녘 · 연기 낀 노을</option></select></div>
       </div>
       <div class="row">
         <div class="field"><label class="lbl" for="deploy">전장 투입 방식</label><select id="deploy"><option value="first" selected>첫 출격 낙하산 (부활 Space)</option><option value="air">항상 상공 낙하산 강하</option><option value="ground">항상 지상 즉시 투입</option></select></div>
@@ -398,10 +397,9 @@ body.lite #score .side,body.lite #status,body.lite #feed div{background:rgba(12,
       </div>
       <div class="row">
         <div class="field"><label class="lbl" for="pbots">AI 전장</label><select id="pbots"><option value="battle">5 vs 5 시가전</option><option value="intense">8 vs 8 전면전</option><option value="off">표적 연습</option></select></div>
-        <div class="field"><label class="lbl" for="pqual">그래픽</label><select id="pqual"><option value="high">높음</option><option value="mid">보통</option><option value="low">낮음</option></select></div>
       </div>
       <div class="row">
-        <div class="field"><label class="lbl" for="ptod">시간대 · 날씨</label><select id="ptod"><option value="night">밤 · 조명탄</option><option value="storm">폭풍우 · 천둥번개</option><option value="day">해 질 녘 · 노을</option></select></div>
+        <div class="field"><label class="lbl" for="ptod">시간대 · 날씨</label><select id="ptod"><option value="storm">폭풍우 · 천둥번개</option><option value="night">밤 · 조명탄</option><option value="day">해 질 녘 · 노을</option></select></div>
         <div class="field"><label class="lbl" for="pdeploy">투입 방식</label><select id="pdeploy"><option value="first">첫 출격 낙하산</option><option value="air">항상 낙하산</option><option value="ground">항상 지상 투입</option></select></div>
       </div>
     </div>
@@ -426,6 +424,6 @@ addEventListener('error',e=>{if(!window.__duelReady)fail('게임을 불러오지
 addEventListener('unhandledrejection',e=>{if(!window.__duelReady)fail('게임을 불러오지 못했어요. 새로고침 해주세요.')});
 }
 </script>
-<script type="module" src="./game.js?v=12151119"></script>
+<script type="module" src="./game.js?v=12151428"></script>
 </body>
 </html>
